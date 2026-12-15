@@ -1,6 +1,6 @@
 [package]
 name = "hopline"
-version = "1.0.0"
+version = "1.0.1"
 edition = "2021"
 description = "Hopline SSH connection manager: Tauri 2 desktop shell"
 publish = false

@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.1
+
+- **MCP server (Windows):** gracefully half-close and drain unread request bodies on early HTTP rejections (400/401/403/404/405/415/501) so clients receive the complete HTTP response instead of a TCP connection reset (`WSAECONNRESET`).
+
 ## 1.0.0 – first public release
 
 First public release of Hopline for Linux, Windows and Android.
