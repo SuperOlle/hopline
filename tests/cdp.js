@@ -17,7 +17,7 @@ function findChrome() {
   return candidates.find(file => file && fs.existsSync(file));
 }
 
-async function launch(executable = findChrome(), extraArgs = [], { profile: keptProfile } = {}) {
+async function launchOnce(executable, extraArgs, { profile: keptProfile, startTimeoutMs = 45000 } = {}) {
   // A given profile is used as is and kept; otherwise a throwaway one is made and removed.
   const profile = keptProfile || fs.mkdtempSync(path.join(os.tmpdir(), "hopline-cdp-"));
   const unixGroup = process.platform !== "win32";
@@ -47,18 +47,29 @@ async function launch(executable = findChrome(), extraArgs = [], { profile: kept
     if (!keptProfile) fs.rmSync(profile, { recursive: true, force: true });
   };
   let endpoint;
+  let stderrText = "";
   try {
     endpoint = await new Promise((resolve, reject) => {
-      let text = "";
-      const timer = setTimeout(() => reject(Error("Chrome did not start")), 20000);
+      const stderrTail = () => {
+        const tail = stderrText.trim().slice(-1000);
+        return tail ? "\nChrome stderr:\n" + tail : " (no stderr output)";
+      };
+      const timer = setTimeout(() => {
+        reject(Error(`Chrome did not start within ${Math.round(startTimeoutMs / 1000)}s${stderrTail()}`));
+      }, startTimeoutMs);
       child.stderr.on("data", chunk => {
-        text += chunk;
-        const match = /DevTools listening on (ws:\/\/\S+)/.exec(text);
+        stderrText += chunk;
+        if (stderrText.length > 32768) stderrText = stderrText.slice(-16384);
+        const match = /DevTools listening on (ws:\/\/\S+)/.exec(stderrText);
         if (match) { clearTimeout(timer); resolve(match[1]); }
       });
-      child.once("exit", code => {
+      child.once("error", err => {
         clearTimeout(timer);
-        reject(Error("Chrome exited " + code + ": " + text.slice(-500)));
+        reject(Error(`Chrome failed to spawn (${err.message})${stderrTail()}`));
+      });
+      child.once("exit", (code, signal) => {
+        clearTimeout(timer);
+        reject(Error(`Chrome exited (${code ?? signal})${stderrTail()}`));
       });
     });
     socket = new WebSocket(endpoint);
@@ -148,6 +159,19 @@ async function launch(executable = findChrome(), extraArgs = [], { profile: kept
       cleanupHandles();
     }
   };
+}
+
+async function launch(executable = findChrome(), extraArgs = [], options = {}) {
+  let lastError;
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    try {
+      return await launchOnce(executable, extraArgs, options);
+    } catch (error) {
+      lastError = error;
+      if (attempt < 2) await new Promise(resolve => setTimeout(resolve, 500));
+    }
+  }
+  throw lastError;
 }
 
 module.exports = { findChrome, launch };

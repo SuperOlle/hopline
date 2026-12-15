@@ -172,7 +172,7 @@ jobs:
           } > release-notes.md
           gh release create "$TAG" \
             dist/hopline-linux-appimage/*.AppImage \
-            dist/hopline-windows-installer/*.exe \
+            dist/hopline-windows-installer/*-setup.exe \
             --draft \
             --title "Hopline ${VERSION}" \
             --notes-file release-notes.md

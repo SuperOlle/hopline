@@ -17,6 +17,7 @@ Hopline is for people who run a homelab or look after a handful of servers and w
 - **The same app on desktop and phone.** Linux, Windows and Android share one interface and one saved setup.
 - **Your data stays with you.** Sync uses a private GitHub repository in your own account. Everything except entry names is encrypted with a key that only you hold.
 - **Sync that does not lose changes.** If two devices edit the same thing, Hopline keeps both versions. You can undo a sync or roll the whole vault back.
+- **Optional AI agent access (MCP).** Let a local AI assistant list, add, edit and sync connections through a token-protected loopback MCP endpoint—without giving it terminal access or letting it read saved secrets.
 - **Free and open source.** MIT licence. No account, no subscription.
 
 ---
@@ -80,6 +81,50 @@ Hopline keeps the last 10 local snapshots of each vault. **Undo last sync** goes
 <img src="docs/images/security-hops.png" alt="The Terminal options dialog listing, for each hop, the key exchange mlkem768x25519-sha256, cipher aes256-gcm and host key ssh-ed25519" width="900">
 
 Terminal **Options** shows the algorithms in use for each hop of a connection. Details are in [How sync and security work](#how-sync-and-security-work).
+
+### Let an AI agent manage your connections (MCP)
+
+<img src="docs/images/mcp-settings.png" alt="Workspace settings, AI (MCP): MCP port 8765, Disable MCP and Revoke token buttons, the local URL http://127.0.0.1:8765/mcp and a masked access token" width="900">
+
+Hopline includes an optional local Streamable HTTP [Model Context Protocol (MCP)](https://modelcontextprotocol.io/) endpoint listening only on `127.0.0.1` (default port `8765`, path `/mcp`) while Hopline is open. Every request requires a randomly generated bearer token (stored encrypted with your device key) and a matching `127.0.0.1:<port>` host header; browser requests with an `Origin` header are refused. Turn it on in **Workspace settings → AI (MCP)** (**AI agent access (MCP)** → **Enable MCP**).
+
+**What an agent can do**
+
+- `list_repositories` — list saved GitHub vaults and see which vault is active.
+- `list_connections` — list saved SSH connection profiles in a vault (host, port, user, linked identity, jump hosts, tunnels and review status).
+- `list_identities` — list identity IDs, names and SSH usernames (never passwords or private keys).
+- `add_identity` and `edit_identity` — create or update an SSH identity's name or username, and optionally set, replace or clear its password or OpenSSH private key (stored encrypted immediately).
+- `add_connection` and `edit_connection` — create or update a connection profile (name, host, port, user, linked identity, up to 4 jump hosts and up to 16 local port forwards).
+- `sync` — sync a saved private GitHub vault using the same field-level merge and conflict-preserving rules as **Sync now**.
+
+**What an agent cannot do**
+
+- It cannot open terminals, run commands on servers, browse or transfer files (SFTP), or start and stop tunnels.
+- It cannot read back saved secrets: `list_identities` returns only IDs, names and usernames—never saved passwords, SSH private keys, GitHub tokens or vault keys. (Passwords and keys passed to `add_identity` or `edit_identity` are write-only.)
+- It cannot delete entries, run **Resync**, or make changes while you have an editor, backup, confirmation or sync open in Hopline.
+
+**Review safeguard**
+
+Whenever an agent uses `edit_connection` to change an existing connection's host, port, user, jump hosts or linked identity—or uses `edit_identity` to change an identity's username (which applies to every connection linked to that identity)—Hopline automatically turns off **Offer identity password at sudo prompts** on the affected connection and marks it **Needs review**. While a connection (or any of its jump hosts) needs review, Hopline blocks **Terminal**, **Files**, **Tunnels** and **Install public key on server…** across the connection list, detail sheet, Quick Open and Recent until you open **Edit**, check the details and click **Save**.
+
+**Client configuration**
+
+Point any MCP client that supports Streamable HTTP at the URL and bearer token shown in **Workspace settings → AI (MCP)**:
+
+```json
+{
+  "mcpServers": {
+    "hopline": {
+      "url": "http://127.0.0.1:8765/mcp",
+      "headers": {
+        "Authorization": "Bearer YOUR_HOPLINE_MCP_TOKEN"
+      }
+    }
+  }
+}
+```
+
+Click **Disable MCP** to pause access while keeping the saved token for later, or click **Revoke token** to disconnect agents immediately and delete the token from this device (enabling MCP again creates a new token).
 
 ---
 
