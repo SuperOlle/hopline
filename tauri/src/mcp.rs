@@ -4,11 +4,11 @@
 //! UTF-8 JSON bodies, at most 8 waiting requests and 65 seconds per answer.
 use std::collections::HashMap;
 use std::io::{ErrorKind, Read, Write};
-use std::net::{TcpListener, TcpStream};
+use std::net::{Shutdown, TcpListener, TcpStream};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{mpsc, Arc, Condvar, Mutex};
 use std::thread::JoinHandle;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine;
@@ -18,6 +18,7 @@ pub const VERSIONS: [&str; 3] = ["2025-03-26", "2025-06-18", "2025-11-25"];
 pub const REQUEST_TIMEOUT: Duration = Duration::from_secs(65);
 const MAX_BODY: usize = 200_000;
 const MAX_HEADERS: usize = 65_536;
+const MAX_DRAIN: usize = MAX_BODY + MAX_HEADERS;
 const MAX_WAITING: usize = 8;
 
 #[derive(Serialize, Clone, Debug)]
@@ -301,11 +302,34 @@ impl Server {
     }
 }
 
+/// Graceful HTTP/1.1 close (RFC 9112 §9.6): half-close the write side so the
+/// client receives EOF right after the response, then briefly drain any unread
+/// request bytes (such as a POST body on an early 400/401/403/404/405/415/501
+/// rejection) until the client closes or the short cap expires. Without this,
+/// closing a socket with unread bytes triggers TCP RST on Windows (WSAECONNRESET)
+/// before the client reads the HTTP response.
+fn finish_connection(mut connection: TcpStream) {
+    let _ = connection.shutdown(Shutdown::Write);
+    let _ = connection.set_read_timeout(Some(Duration::from_millis(200)));
+    let deadline = Instant::now() + Duration::from_millis(500);
+    let mut drained = 0usize;
+    let mut scratch = [0u8; 8192];
+    while drained < MAX_DRAIN && Instant::now() < deadline {
+        match connection.read(&mut scratch) {
+            Ok(0) => break,
+            Ok(size) => drained = drained.saturating_add(size),
+            Err(error) if error.kind() == ErrorKind::Interrupted => continue,
+            Err(_) => break,
+        }
+    }
+}
+
 fn serve(mut connection: TcpStream, port: u16, inbox: &Inbox) {
     let _ = connection.set_nonblocking(false);
     let _ = connection.set_read_timeout(Some(Duration::from_secs(10)));
     let _ = connection.set_write_timeout(Some(Duration::from_secs(10)));
     handle(&mut connection, port, inbox);
+    finish_connection(connection);
 }
 
 #[cfg(test)]
@@ -424,6 +448,45 @@ mod tests {
         let mut text = String::new();
         connection.read_to_string(&mut text).unwrap();
         assert!(text.starts_with("HTTP/1.1 401"), "{text}");
+        server.stop();
+    }
+
+    #[test]
+    fn early_reject_with_unread_body_returns_complete_401_without_reset() {
+        let inbox = Arc::new(inbox());
+        let server = Server::start(0, inbox).unwrap();
+        let bad_token = "x".repeat(43);
+        let large_body = format!(
+            r#"{{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{{"pad":"{}"}}}}"#,
+            "p".repeat(4096)
+        );
+        for i in 0..200 {
+            let body = if i % 2 == 0 { BODY } else { large_body.as_str() };
+            let head = format!(
+                "POST /mcp HTTP/1.1\r\nHost: 127.0.0.1:{}\r\nAuthorization: Bearer {bad_token}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                server.port,
+                body.len()
+            );
+            let mut connection = TcpStream::connect(("127.0.0.1", server.port)).unwrap();
+            let _ = connection.set_nodelay(true);
+            let _ = connection.set_read_timeout(Some(Duration::from_secs(5)));
+            // Send headers and body in two writes (matching HTTP clients like urllib) so the
+            // server can reject on headers while body bytes are still arriving or unread.
+            connection.write_all(head.as_bytes()).unwrap();
+            connection.write_all(body.as_bytes()).unwrap();
+            let mut text = String::new();
+            connection.read_to_string(&mut text).unwrap_or_else(|err| {
+                panic!("iteration {i}: expected complete 401 response, got read error: {err}")
+            });
+            assert!(
+                text.starts_with("HTTP/1.1 401 Unauthorized\r\n"),
+                "iteration {i}: unexpected response: {text:?}"
+            );
+            assert!(
+                text.contains("WWW-Authenticate: Bearer\r\n") && text.ends_with("\r\n\r\n"),
+                "iteration {i}: incomplete 401 response: {text:?}"
+            );
+        }
         server.stop();
     }
 }
