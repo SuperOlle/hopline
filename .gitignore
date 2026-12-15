@@ -1,0 +1,43 @@
+# Build output and caches
+/build/
+/shots/
+__pycache__/
+*.pyc
+node_modules/
+target/
+.tools/
+/tauri/.tools/
+/tauri/dist/
+/tauri/gen/schemas/
+/tauri/gen/android/app/build/
+/tauri/gen/android/build/
+/tauri/gen/android/.gradle/
+/tauri/gen/android/buildSrc/build/
+/tauri/gen/android/buildSrc/.gradle/
+/tauri/gen/android/app/src/main/jniLibs/
+/tauri/gen/android/app/src/main/assets/
+.gradle/
+local.properties
+/Hopline.apk
+*.apk
+*.aab
+*.AppImage
+*.idsig
+
+# Signing material, secrets and vault data: never commit
+*.pem
+*.der
+*.p12
+*.pfx
+*.jks
+*.keystore
+*.key
+keystore.properties
+signing/
+.env*
+*.hopline-backup
+vault/
+device-files/
+
+# Craft Anything working file
+mechanics.json

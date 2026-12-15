@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-ssh-shell-ack"
+description = "Enables the ssh_shell_ack command without any pre-configured scope."
+commands.allow = ["ssh_shell_ack"]
+
+[[permission]]
+identifier = "deny-ssh-shell-ack"
+description = "Denies the ssh_shell_ack command without any pre-configured scope."
+commands.deny = ["ssh_shell_ack"]

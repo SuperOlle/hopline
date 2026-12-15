@@ -1,0 +1,6 @@
+// Hopline's Android project. scripts/package_android.py builds the Rust library and the page,
+// then runs Gradle here. tauri.settings.gradle is written by Tauri's build script (it adds
+// the :tauri-android library from the tauri crate) and is regenerated on every build.
+rootProject.name = 'hopline'
+include ':app'
+apply from: 'tauri.settings.gradle'

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-ssh-forward-stop"
+description = "Enables the ssh_forward_stop command without any pre-configured scope."
+commands.allow = ["ssh_forward_stop"]
+
+[[permission]]
+identifier = "deny-ssh-forward-stop"
+description = "Denies the ssh_forward_stop command without any pre-configured scope."
+commands.deny = ["ssh_forward_stop"]

@@ -1,0 +1,178 @@
+# Hopline CI: Linux (tests, Linux e2e under headless sway, AppImage) and Windows (tests, Windows
+# e2e in WebView2 against Linux OpenSSH in WSL 1, NSIS installer and its install/uninstall check).
+# No secrets are used: builds are unsigned and the e2e uses a GitHub stand-in, never GitHub.
+# Actions are pinned by commit; the tag each commit had is in the comment beside it.
+name: CI
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+# A newer push to the same branch replaces a run still going (saves Windows minutes).
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: never
+  CARGO_INCREMENTAL: "0"
+  PYTHONUNBUFFERED: "1"
+
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "26"
+          cache: npm
+          cache-dependency-path: tauri/cli/package-lock.json
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: tauri -> target
+          cache-all-crates: true
+      - name: System packages (WebKitGTK, headless sway, keyring, OpenSSH)
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends \
+            libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev libdbus-1-dev pkg-config file \
+            sway grim dbus dbus-x11 gnome-keyring openssh-server openssh-client
+      - name: Tauri CLI (pinned in tauri/cli/package-lock.json)
+        run: npm ci --prefix tauri/cli
+      - name: Tools
+        run: |
+          rustc --version
+          node --version
+          ssh -V
+      - name: Tests (Node, Rust with sshd, MCP, Linux e2e)
+        run: python3 scripts/run_tests.py
+      - name: AppImage
+        run: python3 scripts/package.py
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: hopline-linux-appimage
+          path: build/tauri/Hopline-*-x86_64.AppImage
+          if-no-files-found: error
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: linux-e2e-screenshots
+          path: build/tauri/*.png
+          if-no-files-found: ignore
+
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 50
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      PYTHONUTF8: "1"
+      HOPLINE_WINDOWS_E2E: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "26"
+          cache: npm
+          cache-dependency-path: tauri/cli/package-lock.json
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: tauri -> target
+          cache-all-crates: true
+      - name: Tauri CLI (pinned in tauri/cli/package-lock.json)
+        run: npm ci --prefix tauri/cli
+      # Linux OpenSSH for the e2e: WSL 1 shares Windows' loopback, so sshd on 127.0.0.1 is
+      # reachable from Hopline. It is also the WSL shell the local terminal test opens.
+      # openssh-server is not installed here: its install script creates the sshd user, which
+      # needs the /etc/passwd lock WSL 1 doesn't have. tests/wsl_openssh.sh unpacks the packages
+      # instead, and the test runs that sshd unprivileged.
+      - uses: Vampire/setup-wsl@4c48163d9f981914dd8caa0fc335fe19cca5bff4 # v7.2.0
+        with:
+          distribution: Debian-13
+          wsl-version: 1
+      - name: OpenSSH in WSL (unpacked, unprivileged)
+        run: python tests/test_tauri_windows.py prepare-wsl
+      - name: Screen size for the screenshots
+        continue-on-error: true
+        run: Set-DisplayResolution -Width 1600 -Height 1000 -Force
+      - name: Tools
+        run: |
+          rustc --version
+          node --version
+          python --version
+          pwsh --version
+          wsl.exe --list --verbose
+      - name: Installer (NSIS, per user, unsigned)
+        run: python scripts/package_windows.py
+      - name: Tests (Node, Rust, MCP, Windows e2e, installer)
+        run: |
+          $env:HOPLINE_WINDOWS_INSTALLER = (Resolve-Path build/tauri/windows/Hopline-*-x64-setup.exe).Path
+          python scripts/run_tests.py
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: hopline-windows-installer
+          path: build/tauri/windows/*.exe
+          if-no-files-found: error
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: windows-e2e-results
+          path: |
+            build/tauri/windows/*.png
+            build/tauri/windows/*.json
+          if-no-files-found: ignore
+
+  release:
+    needs: [linux, windows]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Download release artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p dist
+          gh run download "$GITHUB_RUN_ID" \
+            -n hopline-linux-appimage \
+            -n hopline-windows-installer \
+            -D dist
+          ls -la dist/*
+      - name: Create draft GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          VERSION="${TAG#v}"
+          PREV=$(git describe --tags --abbrev=0 "${TAG}^" 2>/dev/null || true)
+          {
+            echo "## Changes"
+            echo
+            if [ -n "$PREV" ]; then
+              git log "${PREV}..${TAG}" --pretty=format:"- %s"
+            else
+              git log "${TAG}" --pretty=format:"- %s"
+            fi
+            echo
+          } > release-notes.md
+          gh release create "$TAG" \
+            dist/hopline-linux-appimage/*.AppImage \
+            dist/hopline-windows-installer/*.exe \
+            --draft \
+            --title "Hopline ${VERSION}" \
+            --notes-file release-notes.md

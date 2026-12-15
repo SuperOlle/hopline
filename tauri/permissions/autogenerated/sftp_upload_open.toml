@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-sftp-upload-open"
+description = "Enables the sftp_upload_open command without any pre-configured scope."
+commands.allow = ["sftp_upload_open"]
+
+[[permission]]
+identifier = "deny-sftp-upload-open"
+description = "Denies the sftp_upload_open command without any pre-configured scope."
+commands.deny = ["sftp_upload_open"]

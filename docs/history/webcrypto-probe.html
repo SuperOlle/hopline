@@ -1,0 +1,201 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hopline WebCrypto probe</title>
+<style>
+  body { font: 14px system-ui, sans-serif; background: #0d1420; color: #dce6f2; margin: 24px; }
+  table { border-collapse: collapse; }
+  td, th { border-bottom: 1px solid #2a3647; padding: 4px 12px 4px 0; text-align: left; }
+  .ok { color: #5fd3a3; } .fail { color: #ff8a80; }
+  code { color: #9fb3c8; }
+</style>
+</head>
+<body>
+<h1>Hopline WebCrypto probe</h1>
+<p id="engine"></p>
+<table><thead><tr><th>Check</th><th>Result</th><th>Detail</th></tr></thead><tbody id="rows"></tbody></table>
+<script>
+"use strict";
+// Each check exercises one operation Hopline's SSH, vault or backup code needs, and
+// compares deterministic outputs with published test vectors where they exist.
+const hex = text => Uint8Array.from(text.match(/../g), pair => parseInt(pair, 16));
+const toHex = bytes => Array.from(new Uint8Array(bytes), byte => byte.toString(16).padStart(2, "0")).join("");
+const b64url = bytes => btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+const subtle = globalThis.crypto && crypto.subtle;
+const message = new TextEncoder().encode("Hopline WebCrypto probe");
+
+// RFC 8032 section 7.1, test 1 (empty message).
+const edSecret = hex("9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60");
+const edPublic = hex("d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a");
+const edSignature = "e5564300c360ac729086e2cc806e828a84877f1eb8e5d974d873e065224901555fb8821590a33bacc61e39701cf9b46bd25bf5f0595bbe24655141438e7a100b";
+// RFC 7748 section 6.1.
+const xAlice = hex("77076d0a7318a57d3c16c17251b26645df4c2f87ebc0992ab177fba51db92c2a");
+const xAlicePublic = hex("8520f0098930a754748b7ddcb43ef75a0dbf3a0d26381af4eba4a98eaa9b4e6a");
+const xBobPublic = hex("de9edb7d7b7dc1b4d35b61c2ece435373f8343c85b78674dadfc7e146f882b4f");
+const xShared = "4a5d9d5ba4ce2de1728e3bf480350f25e07e21c947d19e3376f09b3c1e161742";
+
+function pkcs8Ed25519(seed) {
+  return new Uint8Array([0x30, 0x2e, 0x02, 0x01, 0x00, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x70, 0x04, 0x22, 0x04, 0x20, ...seed]);
+}
+function pkcs8X25519(secret) {
+  return new Uint8Array([0x30, 0x2e, 0x02, 0x01, 0x00, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x6e, 0x04, 0x22, 0x04, 0x20, ...secret]);
+}
+
+const checks = [
+  ["Ed25519 generateKey", async () => {
+    const pair = await subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"]);
+    return pair.publicKey.algorithm.name;
+  }],
+  ["Ed25519 importKey raw (public)", async () => {
+    await subtle.importKey("raw", edPublic, { name: "Ed25519" }, true, ["verify"]);
+    return "imported";
+  }],
+  ["Ed25519 importKey jwk (private + public)", async () => {
+    const jwk = { kty: "OKP", crv: "Ed25519", d: b64url(edSecret), x: b64url(edPublic) };
+    await subtle.importKey("jwk", jwk, { name: "Ed25519" }, true, ["sign"]);
+    await subtle.importKey("jwk", { kty: "OKP", crv: "Ed25519", x: b64url(edPublic) }, { name: "Ed25519" }, true, ["verify"]);
+    return "imported";
+  }],
+  ["Ed25519 sign (RFC 8032 vector)", async () => {
+    const key = await subtle.importKey("pkcs8", pkcs8Ed25519(edSecret), { name: "Ed25519" }, false, ["sign"]);
+    const signature = toHex(await subtle.sign({ name: "Ed25519" }, key, new Uint8Array()));
+    if (signature !== edSignature) throw Error("signature differs from RFC 8032");
+    return "matches RFC 8032 test 1";
+  }],
+  ["Ed25519 verify", async () => {
+    const key = await subtle.importKey("raw", edPublic, { name: "Ed25519" }, false, ["verify"]);
+    if (!await subtle.verify({ name: "Ed25519" }, key, hex(edSignature), new Uint8Array())) throw Error("valid signature rejected");
+    if (await subtle.verify({ name: "Ed25519" }, key, hex(edSignature), message)) throw Error("wrong message accepted");
+    return "valid accepted, invalid rejected";
+  }],
+  ["X25519 generateKey", async () => {
+    const pair = await subtle.generateKey({ name: "X25519" }, true, ["deriveBits"]);
+    return pair.publicKey.algorithm.name;
+  }],
+  ["X25519 deriveBits (RFC 7748 vector)", async () => {
+    const own = await subtle.importKey("pkcs8", pkcs8X25519(xAlice), { name: "X25519" }, false, ["deriveBits"]);
+    const peer = await subtle.importKey("raw", xBobPublic, { name: "X25519" }, false, []);
+    const shared = toHex(await subtle.deriveBits({ name: "X25519", public: peer }, own, 256));
+    if (shared !== xShared) throw Error("shared secret differs from RFC 7748");
+    const pair = await subtle.generateKey({ name: "X25519" }, true, ["deriveBits"]);
+    const raw = new Uint8Array(await subtle.exportKey("raw", pair.publicKey));
+    if (raw.length !== 32) throw Error("raw public key export");
+    const alice = await subtle.importKey("pkcs8", pkcs8X25519(xAlice), { name: "X25519" }, true, ["deriveBits"]);
+    const jwk = await subtle.exportKey("jwk", alice);
+    if (toHex(Uint8Array.from(atob(jwk.x.replace(/-/g, "+").replace(/_/g, "/")), c => c.charCodeAt(0))) !== toHex(xAlicePublic))
+      throw Error("public key differs from RFC 7748");
+    return "matches RFC 7748";
+  }],
+  ["ECDSA P-256 sign/verify", async () => {
+    const pair = await subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
+    const algorithm = { name: "ECDSA", hash: "SHA-256" };
+    const signature = await subtle.sign(algorithm, pair.privateKey, message);
+    if (!await subtle.verify(algorithm, pair.publicKey, signature, message)) throw Error("verify failed");
+    await subtle.importKey("raw", await subtle.exportKey("raw", pair.publicKey), { name: "ECDSA", namedCurve: "P-256" }, true, ["verify"]);
+    return "ok";
+  }],
+  ["ECDH P-256 deriveBits", async () => {
+    const a = await subtle.generateKey({ name: "ECDH", namedCurve: "P-256" }, true, ["deriveBits"]);
+    const b = await subtle.generateKey({ name: "ECDH", namedCurve: "P-256" }, true, ["deriveBits"]);
+    const one = toHex(await subtle.deriveBits({ name: "ECDH", public: b.publicKey }, a.privateKey, 256));
+    const two = toHex(await subtle.deriveBits({ name: "ECDH", public: a.publicKey }, b.privateKey, 256));
+    if (one !== two) throw Error("shared secrets differ");
+    return "ok";
+  }],
+  ["AES-GCM 256 encrypt/decrypt (+AAD)", async () => {
+    const key = await subtle.generateKey({ name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const params = { name: "AES-GCM", iv, additionalData: message };
+    const sealed = await subtle.encrypt(params, key, message);
+    if (toHex(await subtle.decrypt(params, key, sealed)) !== toHex(message)) throw Error("round trip");
+    return "ok";
+  }],
+  ["AES-CTR (SSH aes256-ctr / OpenSSH keys)", async () => {
+    const key = await subtle.importKey("raw", new Uint8Array(32), "AES-CTR", false, ["encrypt"]);
+    await subtle.encrypt({ name: "AES-CTR", counter: new Uint8Array(16), length: 128 }, key, message);
+    return "ok";
+  }],
+  ["RSASSA-PKCS1-v1_5 SHA-256 sign/verify", async () => {
+    const pair = await subtle.generateKey({ name: "RSASSA-PKCS1-v1_5", modulusLength: 2048,
+      publicExponent: new Uint8Array([1, 0, 1]), hash: "SHA-256" }, false, ["sign", "verify"]);
+    const signature = await subtle.sign("RSASSA-PKCS1-v1_5", pair.privateKey, message);
+    if (!await subtle.verify("RSASSA-PKCS1-v1_5", pair.publicKey, signature, message)) throw Error("verify failed");
+    return "ok";
+  }],
+  ["RSASSA-PKCS1-v1_5 SHA-512 sign/verify", async () => {
+    const pair = await subtle.generateKey({ name: "RSASSA-PKCS1-v1_5", modulusLength: 2048,
+      publicExponent: new Uint8Array([1, 0, 1]), hash: "SHA-512" }, false, ["sign", "verify"]);
+    const signature = await subtle.sign("RSASSA-PKCS1-v1_5", pair.privateKey, message);
+    if (!await subtle.verify("RSASSA-PKCS1-v1_5", pair.publicKey, signature, message)) throw Error("verify failed");
+    return "ok";
+  }],
+  ["HMAC SHA-256 (SSH MAC)", async () => {
+    const key = await subtle.importKey("raw", new Uint8Array(32), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+    await subtle.sign("HMAC", key, message);
+    return "ok";
+  }],
+  ["PBKDF2 SHA-256 (RFC 7914 vector)", async () => {
+    const material = await subtle.importKey("raw", new TextEncoder().encode("passwd"), "PBKDF2", false, ["deriveBits"]);
+    const bits = toHex(await subtle.deriveBits({ name: "PBKDF2", salt: new TextEncoder().encode("salt"),
+      iterations: 1, hash: "SHA-256" }, material, 512));
+    if (!bits.startsWith("55ac046e56e3089fec1691c22544b605f94185216dde0465e68b9d57c20dacbc"))
+      throw Error("PBKDF2 output differs from RFC 7914");
+    return "matches RFC 7914";
+  }],
+  ["SHA-256 digest", async () => {
+    const digest = toHex(await subtle.digest("SHA-256", new TextEncoder().encode("abc")));
+    if (digest !== "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad") throw Error("wrong digest");
+    return "matches FIPS 180-2";
+  }],
+  ["crypto.getRandomValues / randomUUID", async () => {
+    crypto.getRandomValues(new Uint8Array(32));
+    return typeof crypto.randomUUID === "function" ? "both" : "getRandomValues only";
+  }],
+  ["Origin storage: IndexedDB + OPFS", async () => {
+    if (!globalThis.indexedDB) throw Error("no IndexedDB");
+    if (!navigator.storage?.getDirectory) throw Error("no navigator.storage.getDirectory (OPFS)");
+    const root = await navigator.storage.getDirectory();
+    const file = await root.getFileHandle("probe.txt", { create: true });
+    const writable = await file.createWritable();
+    await writable.write("ok");
+    await writable.close();
+    await root.removeEntry("probe.txt");
+    return "both";
+  }]
+];
+
+// Opened as a page, the results show in the table. The Windows e2e (tests/test_tauri_windows.py)
+// runs this same script inside Hopline's page in WebView2, where there is no table, and reads
+// probeResults.
+const probeRows = document.getElementById("rows");
+const probeResults = (async () => {
+  const results = { engine: navigator.userAgent, secureContext: globalThis.isSecureContext,
+    origin: location.origin, subtle: Boolean(subtle), checks: [] };
+  if (probeRows) document.getElementById("engine").textContent = navigator.userAgent + " — secure context: " + isSecureContext;
+  for (const [name, run] of checks) {
+    let ok = false, detail;
+    try {
+      if (!subtle && name !== "Origin storage: IndexedDB + OPFS") throw Error("crypto.subtle is unavailable");
+      detail = await run();
+      ok = true;
+    } catch (error) {
+      detail = (error && (error.name + ": " + error.message)) || String(error);
+    }
+    results.checks.push({ name, ok, detail });
+    if (!probeRows) continue;
+    const row = document.createElement("tr");
+    row.innerHTML = "<td></td><td></td><td><code></code></td>";
+    row.children[0].textContent = name;
+    row.children[1].textContent = ok ? "supported" : "missing";
+    row.children[1].className = ok ? "ok" : "fail";
+    row.children[2].firstChild.textContent = detail;
+    probeRows.append(row);
+  }
+  if (probeRows) document.title = "probe done";
+  return results;
+})();
+</script>
+</body>
+</html>

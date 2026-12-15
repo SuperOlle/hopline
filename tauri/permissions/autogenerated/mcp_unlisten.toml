@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-mcp-unlisten"
+description = "Enables the mcp_unlisten command without any pre-configured scope."
+commands.allow = ["mcp_unlisten"]
+
+[[permission]]
+identifier = "deny-mcp-unlisten"
+description = "Denies the mcp_unlisten command without any pre-configured scope."
+commands.deny = ["mcp_unlisten"]

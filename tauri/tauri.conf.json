@@ -1,0 +1,47 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Hopline",
+  "mainBinaryName": "hopline",
+  "version": "1.0.0",
+  "identifier": "dev.hopline.app",
+  "build": {
+    "frontendDist": "dist"
+  },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [],
+    "security": {
+      "csp": "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src https://api.github.com ipc: http://ipc.localhost; img-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+      "dangerousDisableAssetCspModification": true,
+      "freezePrototype": false,
+      "capabilities": ["hopline"]
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["appimage"],
+    "icon": ["../assets/hopline-128.png", "icons/icon.ico"],
+    "publisher": "Hopline",
+    "copyright": "Hopline",
+    "category": "Utility",
+    "shortDescription": "SSH connection manager",
+    "longDescription": "Hopline keeps SSH connections, identities and snippets in an encrypted vault synced with a private GitHub repository.",
+    "linux": {
+      "appimage": { "bundleMediaFramework": false }
+    },
+    "windows": {
+      "webviewInstallMode": { "type": "downloadBootstrapper", "silent": true },
+      "minimumWebview2Version": "108.0.1462.42",
+      "nsis": {
+        "installMode": "currentUser",
+        "installerIcon": "icons/icon.ico",
+        "displayLanguageSelector": false,
+        "languages": ["English"]
+      }
+    },
+    "android": {
+      "minSdkVersion": 26,
+      "versionCode": 62
+    }
+  }
+}

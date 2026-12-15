@@ -1,0 +1,12 @@
+.gradle
+build
+local.properties
+/tauri.settings.gradle
+# Written by Tauri's build script or package_android.py on every build.
+/app/build
+/app/src/main/java/dev/hopline/app/generated/
+/app/src/main/jniLibs/
+/app/src/main/assets/
+/app/src/main/res/mipmap-*/
+/app/tauri.build.gradle.kts
+/app/proguard-tauri.pro

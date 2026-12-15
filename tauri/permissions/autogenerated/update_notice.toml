@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-update-notice"
+description = "Enables the update_notice command without any pre-configured scope."
+commands.allow = ["update_notice"]
+
+[[permission]]
+identifier = "deny-update-notice"
+description = "Denies the update_notice command without any pre-configured scope."
+commands.deny = ["update_notice"]

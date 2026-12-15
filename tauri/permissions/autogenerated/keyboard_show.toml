@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-keyboard-show"
+description = "Enables the keyboard_show command without any pre-configured scope."
+commands.allow = ["keyboard_show"]
+
+[[permission]]
+identifier = "deny-keyboard-show"
+description = "Denies the keyboard_show command without any pre-configured scope."
+commands.deny = ["keyboard_show"]

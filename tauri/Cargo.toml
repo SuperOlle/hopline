@@ -1,0 +1,78 @@
+[package]
+name = "hopline"
+version = "1.0.0"
+edition = "2021"
+description = "Hopline SSH connection manager: Tauri 2 desktop shell"
+publish = false
+default-run = "hopline"
+
+[lib]
+name = "hopline_shell"
+path = "src/lib.rs"
+# cdylib is the Android app's native library; rlib serves the desktop binary and tests.
+crate-type = ["rlib", "cdylib"]
+
+[[bin]]
+name = "hopline"
+path = "src/main.rs"
+
+# Runs the native MCP listener alone so tests/test_mcp.py can check it like the Python one.
+[[bin]]
+name = "hopline-mcp-harness"
+path = "src/bin/mcp_harness.rs"
+test = false
+
+[features]
+# Test-only hooks (scripted UI driver, scripted file dialogs). Never in release packages.
+e2e = []
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2.13", features = [] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+portable-pty = "0.9"
+aes-gcm = "0.10"
+base64 = "0.22"
+getrandom = "0.2"
+libc = "0.2"
+# The SSH core (src/ssh/). ring is the crypto backend: it cross-compiles for the Android NDK and
+# iOS with only a C compiler, where aws-lc-rs needs CMake (and NASM/Go for some targets).
+# Only the algorithms Hopline offers are compiled in: no CBC, no SHA-1 MACs, no DH groups.
+russh = { version = "0.66", default-features = false, features = ["ring", "cipher-aes-gcm", "kex-ecdh", "kex-mlkem", "key-ecdsa", "key-rsa", "key-encryption"] }
+russh-sftp = { version = "4", features = ["raw-string"] }
+tokio = { version = "1", features = ["net", "io-util", "sync", "time", "macros", "rt"] }
+zeroize = "1"
+bytes = "1"
+
+# Linux desktop only: Secret Service, GTK file dialogs and the Wayland app id.
+[target.'cfg(target_os = "linux")'.dependencies]
+keyring = { version = "3", default-features = false, features = ["sync-secret-service", "crypto-rust"] }
+# Same glib as Tauri's GTK; used only to set the Wayland app id to dev.hopline.app.
+glib = "0.22"
+rfd = { version = "0.18", default-features = false, features = ["gtk3"] }
+
+# Windows desktop: Credential Manager, the system file dialogs, and the Win32 calls for the
+# vault folder's access list, moves that never replace, and the local shell's job object.
+[target.'cfg(windows)'.dependencies]
+keyring = { version = "3", default-features = false, features = ["windows-native"] }
+rfd = { version = "0.18", default-features = false }
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_Security_Authorization",
+    "Win32_Storage_FileSystem",
+    "Win32_System_JobObjects",
+    "Win32_System_Threading",
+    "Win32_UI_Shell",
+] }
+
+[dev-dependencies]
+tempfile = "3"
+tokio = { version = "1", features = ["rt-multi-thread"] }
+
+[profile.release]
+strip = true
+lto = "thin"

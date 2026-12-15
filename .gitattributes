@@ -1,0 +1,6 @@
+# The same bytes on every system: Windows checkouts (CI) keep LF, so scripts, the e2e
+# driver and test fixtures match what Linux and Android build from.
+* text=auto eol=lf
+*.png binary
+*.ico binary
+*.apk binary

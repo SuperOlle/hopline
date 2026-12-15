@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-ssh-key-decrypt"
+description = "Enables the ssh_key_decrypt command without any pre-configured scope."
+commands.allow = ["ssh_key_decrypt"]
+
+[[permission]]
+identifier = "deny-ssh-key-decrypt"
+description = "Denies the ssh_key_decrypt command without any pre-configured scope."
+commands.deny = ["ssh_key_decrypt"]

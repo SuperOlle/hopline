@@ -1,0 +1,739 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src https://api.github.com; img-src data:; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>Hopline</title>
+<link rel="icon" href="/* FAVICON */" type="image/png">
+<style>/* STYLE */</style>
+</head>
+<body>
+<div class="shell" inert>
+  <aside class="sidebar">
+    <div class="brand"><img class="brand-icon" src="/* BRAND ICON */" alt=""><span>Hopline<small>SSH connection manager</small></span></div>
+    <nav aria-label="Main navigation">
+      <button type="button" data-page="connections"><span data-icon="layers"></span>Connections</button>
+      <button type="button" data-page="identities"><span data-icon="identity"></span>Identities</button>
+      <button type="button" data-page="snippets"><span data-icon="file"></span>Snippets</button>
+      <button type="button" data-page="sync"><span data-icon="branch"></span>Vault<span id="nav-indicator"></span></button>
+      <button type="button" data-page="terminal"><span data-icon="terminal"></span>Terminal</button>
+    </nav>
+    <div class="side-bottom"><span class="signal" aria-hidden="true"></span><div><span id="active-vault-label"></span><small id="active-vault-detail"></small></div></div>
+  </aside>
+
+  <main>
+    <header class="topbar"><div class="mobile-brand"><img class="brand-icon" src="/* BRAND ICON */" alt="">Hopline</div><div class="crumb">Workspace <span>/</span> <strong id="crumb">Connections</strong></div><div class="topbar-actions"><button id="topbar-search" class="icon-button topbar-search" type="button" title="Quick open (Ctrl+K)" aria-label="Quick open"><span data-icon="search"></span><span class="search-hint">Ctrl+K</span></button><button id="lock-device" class="text-button" type="button" hidden>Lock</button><button id="tunnels-open" class="text-button" type="button" hidden><span data-icon="branch"></span><span id="tunnels-label">Tunnels</span></button><button id="workspace-settings" class="icon-button" type="button" title="Workspace settings" aria-label="Workspace settings"><span data-icon="settings"></span></button></div></header>
+
+    <section id="connections" class="page">
+      <div class="list-toolbar">
+        <label class="search toolbar-search"><span data-icon="search"></span><input id="search" placeholder="Search connections" type="search" aria-label="Search connections"></label>
+        <select id="connection-repositories" class="toolbar-vault" aria-label="Vault"></select>
+        <span id="count" class="count" aria-label="Connection count">0</span>
+        <button id="local" type="button" class="secondary toolbar-local"><span data-icon="terminal"></span><span>Local</span></button>
+        <button id="new" type="button" class="primary"><span data-icon="plus"></span><span>New</span></button>
+        <div class="connection-menu toolbar-overflow">
+          <button id="connections-overflow" type="button" class="icon-button" aria-label="More connection options" aria-expanded="false" aria-haspopup="menu" aria-controls="connections-overflow-panel"><span data-icon="more"></span></button>
+          <div id="connections-overflow-panel" class="connection-menu-panel" role="menu" hidden>
+            <button id="connections-import-ssh" type="button" role="menuitem" tabindex="-1"><span data-icon="upload"></span><span class="menu-label">Import from SSH config</span></button>
+            <button id="connections-local-menu" type="button" role="menuitem" tabindex="-1"><span data-icon="terminal"></span><span class="menu-label">Local shell</span></button>
+            <button id="connections-trash" type="button" role="menuitem" tabindex="-1"><span data-icon="trash"></span><span class="menu-label">Recently deleted</span></button>
+          </div>
+        </div>
+      </div>
+      <div id="recent-connections" class="recent-strip" hidden></div>
+      <div id="connection-list"></div>
+    </section>
+
+    <section id="identities" class="page" hidden>
+      <div class="list-toolbar">
+        <label class="search toolbar-search"><span data-icon="search"></span><input id="identity-search" placeholder="Search identities" type="search" aria-label="Search identities"></label>
+        <select id="identity-repositories" class="toolbar-vault" aria-label="Vault"></select>
+        <span id="identity-count" class="count" aria-label="Identity count">0</span>
+        <button id="new-identity" type="button" class="primary"><span data-icon="plus"></span><span>New</span></button>
+        <div class="connection-menu toolbar-overflow">
+          <button id="identities-overflow" type="button" class="icon-button" aria-label="More identity options" aria-expanded="false" aria-haspopup="menu" aria-controls="identities-overflow-panel"><span data-icon="more"></span></button>
+          <div id="identities-overflow-panel" class="connection-menu-panel" role="menu" hidden>
+            <button id="identities-trash" type="button" role="menuitem" tabindex="-1"><span data-icon="trash"></span><span class="menu-label">Recently deleted</span></button>
+          </div>
+        </div>
+      </div>
+      <div id="identity-list"></div>
+    </section>
+
+    <section id="snippets" class="page" hidden>
+      <button id="snippets-back" type="button" class="text-button" hidden><span data-icon="back"></span>Back to terminal</button>
+      <div class="list-toolbar">
+        <label class="search toolbar-search"><span data-icon="search"></span><input id="snippet-search" placeholder="Search snippets" type="search" aria-label="Search snippets"></label>
+        <select id="snippet-repositories" class="toolbar-vault" aria-label="Vault"></select>
+        <span id="snippet-count" class="count" aria-label="Snippet count">0</span>
+        <button id="new-snippet" type="button" class="primary"><span data-icon="plus"></span><span>New</span></button>
+        <div class="connection-menu toolbar-overflow">
+          <button id="snippets-overflow" type="button" class="icon-button" aria-label="More snippet options" aria-expanded="false" aria-haspopup="menu" aria-controls="snippets-overflow-panel"><span data-icon="more"></span></button>
+          <div id="snippets-overflow-panel" class="connection-menu-panel" role="menu" hidden>
+            <button id="snippets-trash" type="button" role="menuitem" tabindex="-1"><span data-icon="trash"></span><span class="menu-label">Recently deleted</span></button>
+          </div>
+        </div>
+      </div>
+      <div id="snippet-warning" class="notice warning" role="status" hidden></div>
+      <div id="snippet-list"></div>
+    </section>
+
+    <section id="sync" class="page" hidden>
+      <div class="intro"><div><h1 id="sync-title">Vault</h1><p id="sync-intro">Manage vaults on this device and on GitHub.</p></div><div class="actions"><button id="vault-trash" type="button" class="secondary">Recently deleted</button><button id="open-setup" type="button" class="secondary">Setup wizard</button></div></div>
+      <div class="panel" id="local-vaults">
+        <h2>Local vaults</h2>
+        <div class="repository-picker">
+          <p id="local-vault-summary">This device</p>
+          <button id="open-local-vault" type="button" class="secondary">Open local vault</button>
+        </div>
+      </div>
+      <div class="panel">
+        <h2 id="sync-heading" tabindex="-1">Remote vaults</h2>
+        <p id="setup-update-note" class="notice" role="status" hidden>This Hopline update stores its data in a new place on this phone, so your earlier connections, identities and snippets are not shown here. Sync your vault from GitHub or import a backup to bring them back. Your GitHub vault and backup files are unchanged.</p>
+        <p id="setup-progress" class="hint" hidden></p>
+        <form id="sync-form" novalidate autocomplete="off">
+          <div class="repository-picker" id="repository-picker" hidden>
+            <label>GitHub repository <select id="saved-repositories"></select></label>
+            <button id="add-repository" type="button" class="secondary"><span data-icon="plus"></span>Add repository</button>
+            <button id="remove-vault" type="button" class="danger" hidden>Remove vault</button>
+          </div>
+          <div class="sync-field" id="repository-step">
+            <p id="repository-help" hidden>Use an existing private repository, or visit <code>github.com/new</code> in your browser. Name the repository, choose Private, and create it. Copy its address below.</p>
+            <label>Repository <input id="repository" placeholder="owner/repository" spellcheck="false" autocapitalize="none" aria-describedby="repository-help" required></label>
+          </div>
+          <div class="sync-field" id="token-step">
+            <p id="token-help">In GitHub, go to Settings → Developer settings → Personal access tokens → Fine-grained tokens. Generate a token for the repository’s owner, select only this repository, and set Contents to Read and write. Copy the token here.</p>
+            <label>Access token <input id="token" type="password" placeholder="Paste your GitHub token" autocomplete="off" autocapitalize="none" spellcheck="false" aria-describedby="token-help"></label>
+            <div class="actions"><button id="show-access-token" type="button" class="secondary" hidden>Show access token</button></div>
+          </div>
+          <div class="sync-field" id="vault-step">
+            <p id="hopline-key-help">Create a key for a new Hopline vault, or paste the key from your other device. Hopline encrypts vault details with this key. Connection and identity names are readable on GitHub.</p>
+            <label>Hopline vault key <input id="hopline-key" type="password" maxlength="64" autocomplete="off" autocapitalize="none" spellcheck="false" aria-describedby="hopline-key-help hopline-key-backup"></label>
+            <div class="actions"><button id="create-hopline-key" type="button" class="secondary">Create vault key</button></div>
+            <p id="hopline-key-backup" class="hint" role="status" hidden>Copy this key to your password manager. You’ll need it to open the Hopline vault on another device.</p>
+          </div>
+          <div id="sync-actions" class="actions"><button id="sync-now" type="submit" class="primary"><span data-icon="refresh"></span>Sync now</button><button id="resync" type="button" class="danger">Resync</button></div>
+          <div id="setup-actions" class="actions" hidden><button id="setup-next" type="submit" class="primary">Continue</button><button id="setup-back" type="button" class="secondary">Back</button><button id="setup-import-backup" type="button" class="secondary">Import a backup instead</button><button id="setup-skip" type="button" class="text-button">Skip for now</button></div>
+        </form>
+        <p id="sync-state" class="hint sync-state" role="status" hidden></p>
+        <div id="sync-status" class="notice" role="status">Connect a repository to get started.</div>
+        <div id="sync-notice" class="notice warning" role="status" hidden></div>
+        <div id="sync-linked" class="notice" hidden><p id="sync-linked-text"></p><div class="actions"><button id="sync-linked-include" type="button" class="secondary">Sync them too</button></div></div>
+      </div>
+      <div class="panel info" id="sync-info"><h2>What syncs</h2><p>Sync connections, identities, and snippets across your devices. Their names are readable on GitHub and the other details are encrypted.</p><p>Hopline syncs by itself when it starts, a few seconds after each change, when it comes back to the front, and every 5 minutes. Changes made offline wait on this device. When the same thing was changed on two devices, both versions are kept.</p></div>
+    </section>
+
+    <section id="terminal" class="page" hidden>
+      <header class="terminal-toolbar">
+        <button id="terminal-back" type="button" class="icon-button" aria-label="Back to connections"><span data-icon="back"></span></button>
+        <h1 id="terminal-host">Terminal</h1>
+        <div id="terminal-tabs" class="terminal-tabs" role="group" aria-label="Terminal sessions" hidden></div>
+        <button id="terminal-new" type="button" class="secondary" aria-haspopup="dialog">New shell</button>
+        <button id="terminal-split" type="button" class="secondary" aria-pressed="false" title="Split terminal side by side" hidden><span data-icon="split"></span><span class="split-label">Split</span></button>
+        <button id="terminal-files" type="button" class="secondary" title="Open files for focused terminal" hidden><span data-icon="folder"></span><span class="files-label">Files</span></button>
+        <button id="terminal-keyboard" type="button" class="secondary" aria-label="Show keyboard" hidden>Keyboard</button>
+        <button id="terminal-reconnect" type="button" class="secondary" aria-label="Reconnect" title="Reconnect" hidden><span data-icon="refresh"></span><span class="reconnect-label">Reconnect</span></button>
+        <button id="terminal-end" type="button" class="secondary" aria-label="Close session" hidden>Close</button>
+      </header>
+      <div id="terminal-status" class="notice" role="status" hidden></div>
+      <div id="terminal-empty" class="terminal-empty">
+        <div class="terminal-empty-card">
+          <h2>No open terminals</h2>
+          <p>Start a local shell or open any saved SSH connection.</p>
+          <div class="actions terminal-empty-actions">
+            <button id="terminal-empty-local" type="button" class="secondary"><span data-icon="terminal"></span>Local shell</button>
+            <button id="terminal-empty-open" type="button" class="primary"><span data-icon="search"></span>Open connection…</button>
+          </div>
+          <div id="terminal-empty-recent" class="terminal-empty-recent" hidden>
+            <span class="recent-label">Recent</span>
+            <div id="terminal-empty-recent-list" class="terminal-empty-recent-list"></div>
+          </div>
+        </div>
+      </div>
+      <div id="terminal-session" hidden>
+        <div id="terminal-workspace" class="terminal-workspace">
+          <div id="terminal-pane-0" class="terminal-pane active" data-term-pane="0">
+            <div class="terminal-pane-bar" hidden>
+              <div id="terminal-pane-tabs-0" class="terminal-tabs terminal-pane-tabs" role="group" aria-label="Left pane sessions"></div>
+              <div class="terminal-pane-actions">
+                <button type="button" class="icon-button terminal-pane-reconnect" data-pane-action="reconnect" data-pane-index="0" aria-label="Reconnect left pane" title="Reconnect" hidden><span data-icon="refresh"></span></button>
+                <button type="button" class="icon-button terminal-pane-close" data-pane-action="close" data-pane-index="0" aria-label="Close left pane session" title="Close session"><span data-icon="close"></span></button>
+              </div>
+            </div>
+            <div id="terminal-pane-status-0" class="notice terminal-pane-status" role="status" hidden></div>
+            <div id="terminal-pane-screens-0" class="terminal-pane-screens"></div>
+          </div>
+          <div id="terminal-divider" class="terminal-divider" role="separator" aria-orientation="vertical" aria-label="Resize terminal panes" aria-valuemin="25" aria-valuemax="75" aria-valuenow="50" tabindex="0" hidden></div>
+          <div id="terminal-pane-1" class="terminal-pane" data-term-pane="1" hidden>
+            <div class="terminal-pane-bar" hidden>
+              <div id="terminal-pane-tabs-1" class="terminal-tabs terminal-pane-tabs" role="group" aria-label="Right pane sessions"></div>
+              <div class="terminal-pane-actions">
+                <button type="button" class="icon-button terminal-pane-reconnect" data-pane-action="reconnect" data-pane-index="1" aria-label="Reconnect right pane" title="Reconnect" hidden><span data-icon="refresh"></span></button>
+                <button type="button" class="icon-button terminal-pane-close" data-pane-action="close" data-pane-index="1" aria-label="Close right pane session" title="Close session"><span data-icon="close"></span></button>
+              </div>
+            </div>
+            <div id="terminal-pane-status-1" class="notice terminal-pane-status" role="status" hidden></div>
+            <div id="terminal-pane-screens-1" class="terminal-pane-screens"></div>
+          </div>
+          <div id="terminal-drop-right" class="terminal-drop-hint" hidden>Drop to open on the right</div>
+          <div id="terminal-drop-left" class="terminal-drop-hint left" hidden>Drop to move to the left</div>
+        </div>
+        <div id="terminal-tab-menu" class="connection-menu-panel terminal-tab-menu" role="menu" hidden></div>
+        <div id="terminal-footer" class="terminal-footer">
+          <div id="terminal-suggestions" class="terminal-suggestions" role="group" aria-label="Command suggestions" data-empty></div>
+          <div id="terminal-keys" class="terminal-keys" aria-label="Terminal keys" hidden></div>
+          <div class="terminal-actions">
+            <button id="terminal-suggestions-toggle" class="key" type="button" aria-pressed="true" aria-controls="terminal-suggestions">Suggestions <span aria-hidden="true">On</span></button>
+            <button id="terminal-options-open" class="key" type="button" aria-haspopup="dialog">Options</button>
+          </div>
+        </div>
+      </div>
+    </section>
+    <section id="file-editor-page" class="page file-editor" aria-labelledby="file-editor-title" hidden></section>
+  </main>
+</div>
+<dialog id="terminal-picker" aria-labelledby="terminal-picker-title">
+  <div class="dialog-header">
+    <h2 id="terminal-picker-title">New shell</h2>
+    <button id="terminal-picker-close" class="icon-button" type="button" aria-label="Close" autofocus><span data-icon="close"></span></button>
+  </div>
+  <div id="terminal-picker-list"></div>
+</dialog>
+<dialog id="snippet-editor" aria-labelledby="snippet-editor-title">
+  <form id="snippet-form">
+    <div class="dialog-header"><div><h2 id="snippet-editor-title"></h2><p id="snippet-editor-vault"></p></div><button id="snippet-close" class="icon-button" type="button" aria-label="Close"><span data-icon="close"></span></button></div>
+    <label>Title <input name="title" required maxlength="120" autofocus></label>
+    <label>Script <textarea name="script" rows="7" required maxlength="10000" spellcheck="false"></textarea></label>
+    <div id="snippet-editor-status" class="notice" role="alert" hidden></div>
+    <div class="dialog-actions">
+      <button id="snippet-delete" type="button" class="danger">Delete</button>
+      <button id="snippet-history" type="button" class="secondary" hidden>History</button>
+      <button type="submit" class="primary">Save snippet</button>
+    </div>
+  </form>
+</dialog>
+<dialog id="terminal-options" aria-labelledby="terminal-options-title">
+  <div class="dialog-header">
+    <h2 id="terminal-options-title">Terminal options</h2>
+    <button id="terminal-options-close" class="icon-button" type="button" aria-label="Close"><span data-icon="close"></span></button>
+  </div>
+  <form>
+    <label id="terminal-shell-choice">Server shell on next connect
+      <select id="terminal-history-shell">
+        <option value="auto">Detect automatically</option>
+        <option value="bash">Bash</option>
+        <option value="zsh">Zsh</option>
+        <option value="fish">Fish</option>
+        <option value="router">MikroTik RouterOS</option>
+      </select>
+    </label>
+    <label id="terminal-keys-choice" class="checkbox-label">
+      <input id="terminal-keys-toggle" type="checkbox">
+      <span>Show on-screen key row (Ctrl, Esc, Tab, arrows)</span>
+    </label>
+    <p id="terminal-security" class="terminal-security" hidden></p>
+    <div class="actions"><button id="terminal-manage-snippets" type="button" class="secondary">Manage snippets</button></div>
+  </form>
+  <div id="terminal-options-error" class="notice" role="alert" hidden></div>
+</dialog>
+<dialog id="tunnels-dialog" aria-labelledby="tunnels-title">
+  <div class="dialog-header"><h2 id="tunnels-title">Tunnels</h2><button id="tunnels-close" class="icon-button" type="button" aria-label="Close"><span data-icon="close"></span></button></div>
+  <p class="field-help">Tunnels listen on this device only (127.0.0.1). Each connection's tunnels share one SSH connection, through its jump hosts. On Android, tunnels and SSH sessions keep running in the background, with a notification to stop them all. A tunnel whose connection drops shows why.</p>
+  <p id="tunnels-notifications-off" class="notice" hidden>Notifications are off for Hopline, so the notification with Stop all is hidden. Tunnels and sessions still keep running in the background until you stop them here or close their terminals. To see it, allow notifications for Hopline in Android settings.</p>
+  <div id="tunnels-list"></div>
+</dialog>
+<dialog id="copy-vault-dialog" aria-labelledby="copy-vault-title">
+  <form id="copy-vault-form">
+    <div class="dialog-header"><h2 id="copy-vault-title"></h2></div>
+    <p id="copy-vault-description"></p>
+    <label>Destination vault <select id="copy-vault-target" required></select></label>
+    <div id="copy-vault-status" class="notice" role="alert" hidden></div>
+    <div class="dialog-actions"><button id="copy-vault-cancel" type="button" class="secondary">Cancel</button><button id="copy-vault-submit" type="submit" class="primary">Copy</button></div>
+  </form>
+</dialog>
+<dialog id="workspace-tools" class="settings-dialog" aria-labelledby="workspace-tools-title">
+  <div class="dialog-header settings-header"><h2 id="workspace-tools-title">Workspace settings</h2><button id="workspace-close" class="icon-button" type="button" aria-label="Close"><span data-icon="close"></span></button></div>
+  <div class="settings-layout">
+    <nav class="settings-nav" aria-label="Settings sections">
+      <button type="button" data-settings-tab="device" aria-current="page">Device</button>
+      <button type="button" data-settings-tab="security">Security</button>
+      <button type="button" data-settings-tab="sync">Sync &amp; history</button>
+      <button type="button" data-settings-tab="terminal">Terminal</button>
+      <button type="button" data-settings-tab="mcp">AI (MCP)</button>
+      <button type="button" data-settings-tab="about">About</button>
+    </nav>
+    <div class="settings-body">
+      <section class="settings-panel" data-settings-panel="device" aria-labelledby="settings-device-title">
+        <div class="workspace-tool">
+          <h2 id="settings-device-title">Device</h2>
+          <label class="field-label">Device name <input id="device-name" class="field-input" maxlength="40" autocomplete="off" spellcheck="false" aria-describedby="device-name-help"></label>
+          <small id="device-name-help">Shown in sync commits and conflict copies.</small>
+          <details class="more-info"><summary>More</summary><p>When the same entry changes on two devices, the copy made here is named “… (conflict from this name)”.</p></details>
+          <div id="device-name-status" class="notice" role="status" hidden></div>
+        </div>
+        <div class="workspace-tool" aria-labelledby="backup-title">
+          <h2 id="backup-title">Vault backup</h2>
+          <p>Export or import a passphrase-encrypted vault backup.</p>
+          <details class="more-info"><summary>More</summary><p>Exports the selected vault’s connections, identities, and snippets, including linked sign-in details. Import adds copies to the selected vault.</p></details>
+          <form id="backup-form" autocomplete="off">
+            <label>Vault <select id="backup-vault"></select></label>
+            <label>Export passphrase <input id="backup-password" type="password" required maxlength="1024" autocomplete="off"></label>
+            <input id="backup-file" type="file" hidden accept=".hopline-backup,.relay-backup,application/octet-stream,application/json">
+            <div class="actions"><button id="backup-export" type="submit" class="secondary"><span data-icon="download"></span>Export backup</button><button id="backup-import" type="button" class="secondary"><span data-icon="upload"></span>Import backup</button></div>
+          </form>
+          <div id="backup-status" class="notice" role="status" hidden></div>
+        </div>
+        <div id="local-settings-history" class="workspace-tool" aria-labelledby="local-settings-history-title">
+          <h2 id="local-settings-history-title">Local settings history</h2>
+          <p id="settings-undo-help">Hopline keeps the last 10 versions of your local workspace settings on this device.</p>
+          <div class="actions"><button id="settings-undo" type="button" class="secondary" disabled>Undo last setting change</button></div>
+          <div id="settings-undo-status" class="notice" role="status" hidden></div>
+        </div>
+      </section>
+
+      <section class="settings-panel" data-settings-panel="security" aria-labelledby="device-key-title" hidden>
+        <div class="workspace-tool">
+          <h2 id="device-key-title">Device key protection</h2>
+          <p id="device-key-status"></p>
+          <details class="more-info"><summary>More</summary><p>Your device key encrypts local vault files, saved tokens, and host trust. Rotating it re-encrypts everything on this device without changing GitHub vaults.</p></details>
+          <div class="actions">
+            <button id="master-enable" type="button" class="secondary">Enable master password</button>
+            <button id="master-change" type="button" class="secondary" hidden>Change password or lock time</button>
+            <button id="master-disable" type="button" class="secondary" hidden>Disable master password</button>
+            <button id="rotate-device-key" type="button" class="secondary">Rotate device key</button>
+          </div>
+          <div id="device-key-rotation-status" class="notice" role="status" hidden></div>
+        </div>
+      </section>
+
+      <section id="sync-settings" class="settings-panel" data-settings-panel="sync" aria-labelledby="sync-settings-title" hidden>
+        <div class="workspace-tool">
+          <h2 id="sync-settings-title">Sync snapshots</h2>
+          <p id="snapshot-help"></p>
+          <div class="actions"><button id="undo-sync" type="button" class="secondary">Undo last sync</button></div>
+          <ul id="snapshot-list" class="snapshot-list" aria-label="Snapshots"></ul>
+          <div id="snapshot-status" class="notice" role="status" hidden></div>
+        </div>
+        <div id="vault-history-section" class="workspace-tool" hidden>
+          <h2 class="subsection-title">Vault history (GitHub)</h2>
+          <p id="vault-history-help">Earlier sync commits on GitHub.</p>
+          <details class="more-info"><summary>More</summary><p>Restoring saves your current vault as a local snapshot first and pushes the restored state as a new commit without rewriting Git history.</p></details>
+          <div class="actions"><button id="load-vault-history" type="button" class="secondary">Load vault history</button></div>
+          <div id="vault-history-status" class="notice" role="status" hidden></div>
+          <ul id="vault-history-list" class="history-list" aria-label="Vault commit history"></ul>
+        </div>
+      </section>
+
+      <section class="settings-panel" data-settings-panel="terminal" aria-labelledby="settings-terminal-title" hidden>
+        <div class="workspace-tool">
+          <h2 id="settings-terminal-title">Terminal</h2>
+          <p>Defaults for terminals opened on this device.</p>
+          <div id="local-shell-settings" class="terminal-shell-group" hidden>
+            <label class="field-label">Local shell <select id="local-shell" class="field-input" aria-describedby="local-shell-help"></select></label>
+            <small id="local-shell-help">Shell used for new local terminals on this computer.</small>
+          </div>
+          <label class="checkbox-label settings-check"><input id="settings-terminal-suggestions" type="checkbox"><span>Show command suggestions bar</span></label>
+          <label id="settings-terminal-keys-row" class="checkbox-label settings-check"><input id="settings-terminal-keys" type="checkbox"><span>Show on-screen key row (Ctrl, Esc, Tab, arrows)</span></label>
+        </div>
+      </section>
+
+      <section id="mcp-settings" class="settings-panel" data-settings-panel="mcp" aria-labelledby="mcp-title" hidden>
+        <div class="workspace-tool">
+          <h2 id="mcp-title">AI agent access (MCP)</h2>
+          <p id="mcp-help">Local Streamable HTTP endpoint for AI agents on 127.0.0.1.</p>
+          <details class="more-info"><summary>More</summary><p>Agents with the bearer token can list, add, and edit connections and identities and sync saved GitHub vaults while Hopline is open. Revoke token removes the saved token.</p></details>
+          <form id="mcp-port-form">
+            <label>MCP port <input id="mcp-port" type="text" inputmode="numeric" aria-describedby="mcp-port-help"></label>
+            <small id="mcp-port-help">Default is 8765. Disable MCP before changing the port.</small>
+            <div class="actions">
+              <button id="mcp-port-save" type="submit" class="secondary">Save port</button>
+              <button id="mcp-toggle" type="button" class="secondary">Enable MCP</button>
+              <button id="mcp-token-revoke" type="button" class="danger" hidden>Revoke token</button>
+            </div>
+          </form>
+          <div id="mcp-details" hidden>
+            <label>MCP URL <input id="mcp-url" readonly spellcheck="false"></label>
+            <label>Access token <input id="mcp-token" readonly spellcheck="false"></label>
+            <p id="mcp-android-help" hidden>To connect from a computer, forward this port with ADB and keep Hopline open on Android.</p>
+          </div>
+          <div id="mcp-status" class="notice" role="status" hidden></div>
+        </div>
+      </section>
+
+      <section class="settings-panel" data-settings-panel="about" aria-labelledby="about-section-title" hidden>
+        <div class="workspace-tool">
+          <div class="about-brand"><img class="brand-icon" src="/* BRAND ICON */" alt=""><div><h2 id="about-section-title">Hopline</h2><p id="workspace-version"></p></div></div>
+          <div id="about-update-notice" class="notice success update-notice" role="status" hidden>
+            <span id="about-update-text"></span>
+            <button id="about-update-open" type="button" class="text-button">View release</button>
+          </div>
+          <p class="about-summary">SSH connection manager with file transfer, local port forwarding, snippets, and encrypted vaults synced through a private GitHub repository.</p>
+          <p class="about-meta">Runs on Linux, Windows, and Android. Bundles xterm.js and CodeMirror under their respective open-source licenses.</p>
+          <label class="checkbox-label settings-check"><input id="settings-check-updates" type="checkbox"><span>Check for updates</span></label>
+          <small id="about-last-checked" class="about-last-checked">Not checked yet.</small>
+          <p id="about-check-status" class="notice" role="status" hidden></p>
+          <div class="actions">
+            <button id="about-check-updates" type="button" class="secondary">Check now</button>
+            <button id="about-open" type="button" class="secondary">About dialog</button>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</dialog>
+<dialog id="about-dialog" aria-labelledby="about-title">
+  <div class="dialog-header">
+    <div class="about-brand"><img class="brand-icon" src="/* BRAND ICON */" alt=""><div><h2 id="about-title">Hopline</h2><p id="about-version"></p></div></div>
+    <button id="about-close" class="icon-button" type="button" aria-label="Close"><span data-icon="close"></span></button>
+  </div>
+  <p class="about-summary">SSH connection manager with file transfer, local port forwarding, snippets, and encrypted vaults synced through a private GitHub repository.</p>
+  <p class="about-meta">Runs on Linux, Windows, and Android. Bundles xterm.js and CodeMirror under their respective open-source licenses.</p>
+</dialog>
+<dialog id="backup-import-dialog" aria-labelledby="backup-import-title" aria-describedby="backup-import-description">
+  <form id="backup-import-form" autocomplete="off">
+    <h2 id="backup-import-title">Import backup</h2>
+    <p id="backup-import-description"></p>
+    <label>Backup passphrase <input id="backup-import-password" type="password" required maxlength="1024" autocomplete="off" autofocus></label>
+    <div id="backup-import-status" class="notice" role="alert" hidden></div>
+    <div class="dialog-actions"><button id="backup-import-cancel" type="button" class="secondary">Cancel</button><button type="submit" class="primary">Import backup</button></div>
+  </form>
+</dialog>
+<dialog id="remove-vault-warning" aria-labelledby="remove-vault-title" aria-describedby="remove-vault-description">
+  <div class="dialog-header"><h2 id="remove-vault-title"></h2></div>
+  <p id="remove-vault-description">This removes the vault, its saved access details, and its connections, identities, and snippets from this device. Any changes that haven’t synced yet will be lost. Your GitHub repository and its contents stay on GitHub.</p>
+  <div class="dialog-actions"><button type="button" id="remove-vault-cancel" class="secondary" autofocus>Cancel</button><button type="button" id="remove-vault-confirm" class="danger">Remove vault</button></div>
+</dialog>
+<dialog id="resync-warning" aria-labelledby="resync-title" aria-describedby="resync-description">
+  <div class="dialog-header"><h2 id="resync-title">Replace this vault with GitHub’s version?</h2></div>
+  <p id="resync-description">Resync is the only action that drops this device’s changes. Hopline keeps a snapshot first, so you can restore it in Workspace settings. Identities saved only on this device stay.</p>
+  <div id="resync-status" class="notice" role="status" hidden></div>
+  <ul id="resync-losses" class="resync-losses"></ul>
+  <label>Type <strong id="resync-name-label"></strong> to confirm <input id="resync-name" autocomplete="off" autocapitalize="none" spellcheck="false"></label>
+  <div class="dialog-actions"><button type="button" id="resync-cancel" class="secondary" autofocus>Cancel</button><button type="button" id="resync-confirm" class="danger" disabled>Replace with GitHub’s version</button></div>
+</dialog>
+<dialog id="push-identities" aria-labelledby="push-identities-title">
+  <form method="dialog">
+    <div class="dialog-header"><h2 id="push-identities-title">Include linked identities?</h2></div>
+    <p id="push-identities-description"></p>
+    <ul id="push-identity-list"></ul>
+    <div class="dialog-actions">
+      <button value="cancel" class="secondary" autofocus>Cancel</button>
+      <button value="include" class="primary">Sync identities</button>
+    </div>
+  </form>
+</dialog>
+<dialog id="editor" class="editor-dialog" aria-labelledby="editor-title">
+  <form id="profile-form" class="editor-form">
+    <div class="dialog-header editor-header">
+      <div><h2 id="editor-title">New connection</h2><p id="editor-subtitle">Save the details for an SSH host.</p></div>
+      <div class="detail-header-actions">
+        <div id="editor-overflow-wrap" class="connection-menu" hidden>
+          <button type="button" id="editor-overflow" class="icon-button" aria-label="More editor actions" aria-expanded="false" aria-haspopup="menu" aria-controls="editor-overflow-panel"><span data-icon="more"></span></button>
+          <div id="editor-overflow-panel" class="connection-menu-panel" role="menu" hidden>
+            <button type="button" id="connection-history" role="menuitem" tabindex="-1" hidden><span data-icon="history"></span><span class="menu-label">History</span></button>
+            <button type="button" id="forget-host" role="menuitem" tabindex="-1" hidden><span data-icon="trash"></span><span class="menu-label">Forget host key</span></button>
+          </div>
+        </div>
+        <button type="button" id="close" class="icon-button" aria-label="Close"><span data-icon="close"></span></button>
+      </div>
+    </div>
+    <div class="editor-body">
+      <label>Name <input id="name" maxlength="90" required placeholder="e.g. Home server"></label>
+      <div class="endpoint-row">
+        <label>User <input id="user" placeholder="Optional" autocapitalize="none" spellcheck="false"></label>
+        <label>Host <input id="host" required placeholder="server.example.com" autocapitalize="none" spellcheck="false"></label>
+        <label>Port <input id="port" type="number" inputmode="numeric" min="1" max="65535" value="22" required></label>
+      </div>
+      <label>Identity <select id="connection-identity"></select></label>
+      <div class="editor-sudo-option">
+        <label class="checkbox-label"><input id="connection-sudo-fill" type="checkbox"><span>Offer identity password at sudo prompts</span></label>
+        <small class="field-help">The terminal can’t tell which machine asked. Only use it on hosts you sign in to directly.</small>
+      </div>
+      <details id="connection-jumps-details" class="editor-section">
+        <summary id="connection-jumps-summary">Jump hosts (0)</summary>
+        <div class="editor-section-body">
+          <p id="connection-jump-help" class="field-help">Connects through these hops in order. Each must be a saved direct connection in this vault.</p>
+          <p id="connection-jump-unavailable-help" class="notice warning" hidden>A jump host is unavailable when it was deleted, lives in another vault, or uses a jump host itself.</p>
+          <ol id="connection-jump-list"></ol>
+          <button type="button" id="connection-jump-add" class="secondary"><span data-icon="plus"></span>Add jump host</button>
+        </div>
+      </details>
+      <details id="connection-forwards-details" class="editor-section">
+        <summary id="connection-forwards-summary">Tunnels (0)</summary>
+        <div class="editor-section-body">
+          <p id="connection-forward-help" class="field-help">Local port forwards (ssh -L): a port on 127.0.0.1 reaching a host and port as this server sees them.</p>
+          <ol id="connection-forward-list"></ol>
+          <button type="button" id="connection-forward-add" class="secondary"><span data-icon="plus"></span>Add tunnel</button>
+        </div>
+      </details>
+      <div id="editor-status" class="notice" role="alert" hidden></div>
+    </div>
+    <div class="dialog-actions editor-footer">
+      <button type="button" id="remove" class="danger" hidden>Delete</button>
+      <button type="button" id="cancel" class="secondary">Cancel</button>
+      <button type="submit" class="primary">Save</button>
+    </div>
+  </form>
+</dialog>
+<dialog id="identity-editor" aria-labelledby="identity-editor-title">
+  <form id="identity-form" autocomplete="off">
+    <div class="dialog-header"><h2 id="identity-editor-title">New identity</h2><button type="button" id="identity-close" class="icon-button" aria-label="Close"><span data-icon="close"></span></button></div>
+    <p id="identity-editor-vault"></p>
+    <label>Identity name <input id="identity-name" maxlength="90" required placeholder="e.g. Home servers"></label>
+    <label>SSH username <input id="identity-user" autocapitalize="none" spellcheck="false" placeholder="Optional"></label>
+    <label>SSH password <input id="identity-password" type="password" maxlength="1024" placeholder="Optional"></label>
+    <div class="field-label-row">
+      <span>OpenSSH private key</span>
+      <button type="button" id="identity-generate-key" class="text-button" hidden>Generate key</button>
+    </div>
+    <textarea id="identity-key" rows="3" maxlength="65536" spellcheck="false" autocapitalize="none" placeholder="Optional, OpenSSH key" aria-label="OpenSSH private key"></textarea>
+    <div id="identity-public-key-box" class="public-key-box" hidden>
+      <div class="public-key-head">
+        <small id="identity-fingerprint"></small>
+        <button type="button" id="identity-copy-public" class="text-button">Copy public key</button>
+      </div>
+      <input id="identity-public-key" class="field-input public-key-input" readonly spellcheck="false" aria-label="SSH public key">
+    </div>
+    <div id="identity-status" class="notice" role="alert" hidden></div>
+    <div class="dialog-actions"><button type="button" id="identity-delete" class="danger" hidden>Delete</button><button type="button" id="identity-history" class="secondary" hidden>History</button><button type="submit" id="identity-save" class="primary">Save identity</button></div>
+  </form>
+</dialog>
+<dialog id="transfer" aria-labelledby="transfer-title">
+  <div class="dialog-header">
+    <div><h2 id="transfer-title">Files</h2><p id="transfer-host"></p></div>
+    <div class="transfer-header-actions">
+      <button type="button" id="transfer-reconnect" class="secondary"><span data-icon="refresh"></span>Reconnect</button>
+      <button type="button" id="transfer-close" class="icon-button" aria-label="Close"><span data-icon="close"></span></button>
+    </div>
+  </div>
+  <div id="transfer-browser" hidden>
+    <div id="file-panes" role="group" aria-label="File browser location">
+      <button type="button" class="secondary" data-pane="local">This device</button><button type="button" class="secondary" data-pane="remote">Server</button>
+    </div>
+    <div id="file-columns" class="file-columns"></div>
+    <div class="actions">
+      <button type="button" id="file-import" class="secondary">Import device file</button>
+      <button type="button" id="file-export" class="secondary">Save device file as</button>
+    </div>
+    <div class="dialog-actions">
+      <button type="button" id="file-new-text" class="secondary">New text file</button>
+      <button type="button" id="file-open-text" class="secondary">Open in text editor</button>
+      <button type="button" id="transfer-download" class="secondary"><span data-icon="download"></span>Download</button>
+      <button type="button" id="transfer-upload" class="primary"><span data-icon="upload"></span>Upload</button>
+    </div>
+  </div>
+  <div id="transfer-status" class="notice" role="status" hidden></div>
+</dialog>
+<dialog id="file-editor" class="file-editor" aria-labelledby="file-editor-title" aria-describedby="file-editor-path">
+  <form id="file-editor-form">
+    <div class="dialog-header">
+      <div><h2 id="file-editor-title">Text editor</h2><p id="file-editor-path"></p></div>
+      <button type="button" id="file-editor-close" class="icon-button" aria-label="Close text editor" autofocus><span data-icon="close"></span></button>
+    </div>
+    <label id="file-editor-name-field" hidden>File name
+      <input id="file-editor-name" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="255" placeholder="e.g. settings.yml">
+    </label>
+    <div id="file-editor-search" role="group" aria-label="Find and replace" hidden>
+      <label>Find <input id="file-editor-find" type="search" autocomplete="off"></label>
+      <button id="file-editor-find-next" type="button" class="secondary">Find next</button>
+      <label>Replace with <input id="file-editor-replace" autocomplete="off"></label>
+      <div class="editor-replace-actions">
+        <button id="file-editor-replace-one" type="button" class="secondary">Replace</button>
+        <button id="file-editor-replace-all" type="button" class="secondary">Replace all</button>
+      </div>
+      <span id="file-editor-find-status" role="status"></span>
+    </div>
+    <div class="editor-workspace">
+      <div id="file-editor-text"></div>
+      <div class="editor-status-bar" role="group" aria-label="Editor controls">
+        <button id="file-editor-language" type="button" aria-controls="file-editor-languages" aria-expanded="false">Plain Text</button>
+        <button id="file-editor-problems" type="button" aria-live="polite" aria-controls="file-editor-problem-list" aria-expanded="false">0 errors, 0 warnings</button>
+        <button id="file-editor-search-toggle" type="button" aria-controls="file-editor-search" aria-expanded="false">Find &amp; Replace</button>
+      </div>
+      <div id="file-editor-languages" role="group" aria-label="Editor language" hidden>
+        <label>Editor language <input id="file-editor-language-filter" type="search" autocomplete="off" placeholder="Search languages"></label>
+        <div id="file-editor-language-list"></div>
+      </div>
+      <div id="file-editor-problem-list" role="group" aria-label="File problems" hidden></div>
+    </div>
+    <div id="file-editor-status" class="notice" role="status" hidden></div>
+    <div class="dialog-actions">
+      <button type="button" id="file-editor-wrap" class="secondary" aria-pressed="false">Wrap lines</button>
+      <button type="button" id="file-editor-reconnect" class="secondary"><span data-icon="refresh"></span>Reconnect</button>
+      <button type="submit" id="file-editor-save" class="primary">Save to server</button>
+    </div>
+  </form>
+</dialog>
+<dialog id="ssh-prompt" aria-labelledby="ssh-prompt-title">
+  <form id="ssh-prompt-form">
+    <div class="dialog-header"><div><h2 id="ssh-prompt-title"></h2><p id="ssh-prompt-description"></p></div></div>
+    <label id="ssh-prompt-label"><span id="ssh-prompt-field-label"></span><input id="ssh-prompt-value" autocomplete="off" autocapitalize="none" spellcheck="false"></label>
+    <label id="ssh-prompt-key-label" hidden>OpenSSH private key<textarea id="ssh-prompt-key" autocomplete="off" autocapitalize="none" spellcheck="false" rows="5" maxlength="24000"></textarea></label>
+    <div class="dialog-actions">
+      <button type="button" id="ssh-prompt-cancel" class="secondary">Cancel</button>
+      <button type="button" id="ssh-prompt-use-key" class="secondary" hidden>Use private key</button>
+      <button type="submit" id="ssh-prompt-submit" class="primary">Continue</button>
+    </div>
+  </form>
+</dialog>
+<dialog id="confirm-dialog" aria-labelledby="confirm-title" aria-describedby="confirm-description">
+  <div class="dialog-header"><div><h2 id="confirm-title"></h2><p id="confirm-object" class="confirm-object"></p></div></div>
+  <p id="confirm-description"></p>
+  <div class="dialog-actions"><button type="button" id="confirm-cancel" class="secondary" autofocus>Cancel</button><button type="button" id="confirm-accept" class="danger"></button></div>
+</dialog>
+<dialog id="exit-warning" aria-labelledby="exit-title" aria-describedby="exit-description">
+  <h2 id="exit-title">Changes not synced yet</h2>
+  <p id="exit-description">These changes are saved on this device. Hopline syncs them with GitHub the next time it is open and online.</p>
+  <ul id="exit-vaults"></ul>
+  <div class="dialog-actions">
+    <button id="exit-confirm" type="button" class="secondary">Close anyway</button>
+    <button id="exit-stay" type="button" class="secondary">Stay here</button>
+    <button id="exit-sync" type="button" class="primary" autofocus>Open Vault</button>
+  </div>
+</dialog>
+<dialog id="device-key-dialog" aria-labelledby="device-key-dialog-title">
+  <form id="device-key-form">
+    <div class="dialog-header"><h2 id="device-key-dialog-title">Unlock Hopline</h2></div>
+    <p id="device-key-description"></p>
+    <div class="fields">
+      <label id="master-current-field">Current master password <input id="master-current" type="password" maxlength="1024" autocomplete="current-password"></label>
+      <label id="master-new-field">New master password <input id="master-new" type="password" minlength="12" maxlength="1024" autocomplete="new-password"></label>
+      <label id="master-confirm-field">Confirm new password <input id="master-confirm" type="password" maxlength="1024" autocomplete="new-password"></label>
+      <label id="master-idle-field">Lock after idle time (minutes) <input id="master-idle" type="number" min="1" max="1440" step="1"></label>
+    </div>
+    <div id="device-key-error" class="notice" role="alert" hidden></div>
+    <div class="dialog-actions">
+      <button id="device-key-fallback" class="secondary" type="button" hidden>Use master password</button>
+      <button id="device-key-cancel" class="secondary" type="button">Cancel</button>
+      <button id="device-key-submit" class="primary" type="submit">Unlock</button>
+    </div>
+  </form>
+</dialog>
+<dialog id="trash-dialog" aria-labelledby="trash-title">
+  <div class="dialog-header">
+    <div><h2 id="trash-title">Recently deleted</h2><p id="trash-vault"></p></div>
+    <button id="trash-close" class="icon-button" type="button" aria-label="Close"><span data-icon="close"></span></button>
+  </div>
+  <p class="field-help">Deleted connections, identities, and snippets stay here for 30 days. For GitHub vaults, trash syncs across your devices.</p>
+  <div id="trash-status" class="notice" role="status" hidden></div>
+  <ul id="trash-list" class="history-list" aria-label="Recently deleted entries"></ul>
+  <p id="trash-empty" class="hint" hidden>Nothing in Recently deleted for this vault.</p>
+</dialog>
+<dialog id="entry-history-dialog" aria-labelledby="entry-history-title">
+  <div class="dialog-header">
+    <div><h2 id="entry-history-title">History</h2><p id="entry-history-subtitle"></p></div>
+    <button id="entry-history-close" class="icon-button" type="button" aria-label="Close"><span data-icon="close"></span></button>
+  </div>
+  <p class="field-help">Earlier versions from this vault’s GitHub commit history. Secrets are never shown here. Restoring saves that version as a new edit.</p>
+  <div id="entry-history-status" class="notice" role="status" hidden></div>
+  <ul id="entry-history-list" class="history-list" aria-label="Entry version history"></ul>
+</dialog>
+<dialog id="connection-detail" aria-labelledby="detail-name">
+  <div class="dialog-header">
+    <div><h2 id="detail-name"></h2><p id="detail-vault"></p></div>
+    <div class="detail-header-actions">
+      <div class="connection-menu">
+        <button id="detail-overflow" type="button" class="icon-button" aria-label="More connection actions" aria-expanded="false" aria-haspopup="menu" aria-controls="detail-overflow-panel"><span data-icon="more"></span></button>
+        <div id="detail-overflow-panel" class="connection-menu-panel" role="menu" hidden>
+          <button id="detail-install-key" type="button" role="menuitem" tabindex="-1" hidden><span data-icon="identity"></span><span class="menu-label">Install public key on server…</span></button>
+          <button id="detail-history" type="button" role="menuitem" tabindex="-1" hidden><span data-icon="history"></span><span class="menu-label">History</span></button>
+          <button id="detail-copy" type="button" role="menuitem" tabindex="-1" hidden><span data-icon="copy"></span><span class="menu-label">Copy to another vault</span></button>
+          <button id="detail-delete" type="button" class="menu-danger" role="menuitem" tabindex="-1"><span data-icon="trash"></span><span class="menu-label">Delete</span></button>
+        </div>
+      </div>
+      <button id="detail-close" class="icon-button" type="button" aria-label="Close"><span data-icon="close"></span></button>
+    </div>
+  </div>
+  <dl class="detail-grid">
+    <div><dt>Endpoint</dt><dd id="detail-endpoint"></dd></div>
+    <div><dt>Identity</dt><dd id="detail-identity"></dd></div>
+    <div id="detail-jumps-row" hidden><dt>Jump chain</dt><dd id="detail-jumps"></dd></div>
+    <div id="detail-tunnels-row" hidden><dt>Tunnels</dt><dd><ul id="detail-tunnels-list" class="detail-tunnels-list"></ul></dd></div>
+  </dl>
+  <div class="detail-actions">
+    <button id="detail-terminal" type="button" class="primary"><span data-icon="terminal"></span>Terminal</button>
+    <button id="detail-files" type="button" class="secondary"><span data-icon="folder"></span>Files</button>
+    <button id="detail-tunnels-toggle" type="button" class="secondary" hidden><span data-icon="branch"></span><span id="detail-tunnels-label">Start tunnels</span></button>
+    <button id="detail-edit" type="button" class="secondary"><span data-icon="edit"></span>Edit</button>
+  </div>
+</dialog>
+<dialog id="quick-open" aria-label="Quick open">
+  <div class="palette-head">
+    <span data-icon="search"></span>
+    <input id="quick-open-input" type="search" role="combobox" aria-expanded="true" aria-autocomplete="list" autocomplete="off" spellcheck="false" placeholder="Search connections, snippets, or actions…" aria-label="Quick open search" aria-controls="quick-open-list">
+    <button id="quick-open-close" class="icon-button" type="button" aria-label="Close"><span data-icon="close"></span></button>
+  </div>
+  <div id="quick-open-list" class="palette-list" role="listbox" aria-label="Quick open results"></div>
+  <div class="palette-foot"><span>↑↓ Navigate</span><span>Enter Open</span><span>Esc Close</span></div>
+</dialog>
+<dialog id="ssh-import-dialog" class="editor-dialog ssh-import-dialog" aria-labelledby="ssh-import-title">
+  <div class="editor-form">
+    <div class="dialog-header editor-header">
+      <div><h2 id="ssh-import-title">Import from SSH config</h2><p id="ssh-import-vault"></p></div>
+      <button type="button" id="ssh-import-close" class="icon-button" aria-label="Close"><span data-icon="close"></span></button>
+    </div>
+    <div class="editor-body">
+      <div class="actions ssh-import-sources">
+        <button type="button" id="ssh-import-default" class="secondary" hidden>Reload ~/.ssh/config</button>
+        <button type="button" id="ssh-import-choose" class="secondary">Choose file…</button>
+        <button type="button" id="ssh-import-paste-toggle" class="secondary">Paste text</button>
+      </div>
+      <div id="ssh-import-paste-wrap" class="ssh-import-paste" hidden>
+        <textarea id="ssh-import-paste" rows="5" spellcheck="false" autocapitalize="none" placeholder="Host homelab&#10;  HostName 10.0.0.10&#10;  User ops" aria-label="OpenSSH config text"></textarea>
+        <div class="actions"><button type="button" id="ssh-import-parse" class="secondary">Preview pasted config</button></div>
+      </div>
+      <p id="ssh-import-source-label" class="field-help" hidden></p>
+      <div id="ssh-import-warnings" class="notice warning" role="status" hidden></div>
+      <label id="ssh-import-keys-wrap" class="checkbox-label" hidden>
+        <input id="ssh-import-keys" type="checkbox" checked>
+        <span>Import referenced SSH keys into identities (never copies key files on disk)</span>
+      </label>
+      <div id="ssh-import-controls" class="ssh-import-controls" hidden>
+        <span id="ssh-import-summary" class="field-help"></span>
+        <div class="actions">
+          <button type="button" id="ssh-import-all" class="text-button">Select all</button>
+          <button type="button" id="ssh-import-none" class="text-button">Select none</button>
+        </div>
+      </div>
+      <ul id="ssh-import-list" class="history-list ssh-import-list" aria-label="Hosts to import"></ul>
+      <div id="ssh-import-status" class="notice" role="status" hidden></div>
+    </div>
+    <div class="dialog-actions editor-footer">
+      <button type="button" id="ssh-import-cancel" class="secondary">Cancel</button>
+      <button type="button" id="ssh-import-submit" class="primary" disabled>Import</button>
+    </div>
+  </div>
+</dialog>
+<dialog id="install-key-dialog" aria-labelledby="install-key-title">
+  <div class="dialog-header">
+    <div><h2 id="install-key-title">Install public key on server</h2><p id="install-key-target"></p></div>
+    <button type="button" id="install-key-close" class="icon-button" aria-label="Close"><span data-icon="close"></span></button>
+  </div>
+  <div id="install-key-setup">
+    <p class="field-help">Connects with your current login, appends the public key to <code>~/.ssh/authorized_keys</code> without modifying existing lines, then verifies key-only sign-in.</p>
+    <label class="field-label">Key identity <select id="install-key-select" class="field-input"></select></label>
+    <div class="actions install-key-gen-row">
+      <button type="button" id="install-key-generate" class="secondary">Generate new Ed25519 key…</button>
+    </div>
+    <small id="install-key-fingerprint" class="field-help"></small>
+    <div class="dialog-actions">
+      <button type="button" id="install-key-cancel" class="secondary">Cancel</button>
+      <button type="button" id="install-key-run" class="primary">Install and verify</button>
+    </div>
+  </div>
+  <div id="install-key-after" hidden>
+    <p id="install-key-after-text"></p>
+    <div class="actions install-key-choices">
+      <button type="button" id="install-key-switch" class="primary"></button>
+      <button type="button" id="install-key-add-to-current" class="secondary" hidden></button>
+      <button type="button" id="install-key-keep" class="secondary">Keep current setting</button>
+    </div>
+  </div>
+  <div id="install-key-status" class="notice" role="status" hidden></div>
+</dialog>
+<div id="toast" role="status" hidden></div>
+<script>/* SCRIPT */</script>
+</body>
+</html>

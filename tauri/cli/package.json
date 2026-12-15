@@ -1,0 +1,8 @@
+{
+  "name": "hopline-tauri-cli",
+  "private": true,
+  "description": "The Tauri CLI used to package Hopline (AppImage, NSIS installer), pinned to the tauri crate version.",
+  "devDependencies": {
+    "@tauri-apps/cli": "2.13.0"
+  }
+}

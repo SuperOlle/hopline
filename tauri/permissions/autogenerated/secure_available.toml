@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-secure-available"
+description = "Enables the secure_available command without any pre-configured scope."
+commands.allow = ["secure_available"]
+
+[[permission]]
+identifier = "deny-secure-available"
+description = "Denies the secure_available command without any pre-configured scope."
+commands.deny = ["secure_available"]

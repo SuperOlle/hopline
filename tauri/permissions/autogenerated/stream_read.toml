@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-stream-read"
+description = "Enables the stream_read command without any pre-configured scope."
+commands.allow = ["stream_read"]
+
+[[permission]]
+identifier = "deny-stream-read"
+description = "Denies the stream_read command without any pre-configured scope."
+commands.deny = ["stream_read"]

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-stream-write"
+description = "Enables the stream_write command without any pre-configured scope."
+commands.allow = ["stream_write"]
+
+[[permission]]
+identifier = "deny-stream-write"
+description = "Denies the stream_write command without any pre-configured scope."
+commands.deny = ["stream_write"]

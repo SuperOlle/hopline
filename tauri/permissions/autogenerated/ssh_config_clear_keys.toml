@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-ssh-config-clear-keys"
+description = "Enables the ssh_config_clear_keys command without any pre-configured scope."
+commands.allow = ["ssh_config_clear_keys"]
+
+[[permission]]
+identifier = "deny-ssh-config-clear-keys"
+description = "Denies the ssh_config_clear_keys command without any pre-configured scope."
+commands.deny = ["ssh_config_clear_keys"]

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-stream-resize"
+description = "Enables the stream_resize command without any pre-configured scope."
+commands.allow = ["stream_resize"]
+
+[[permission]]
+identifier = "deny-stream-resize"
+description = "Denies the stream_resize command without any pre-configured scope."
+commands.deny = ["stream_resize"]

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-sftp-file-close"
+description = "Enables the sftp_file_close command without any pre-configured scope."
+commands.allow = ["sftp_file_close"]
+
+[[permission]]
+identifier = "deny-sftp-file-close"
+description = "Denies the sftp_file_close command without any pre-configured scope."
+commands.deny = ["sftp_file_close"]
