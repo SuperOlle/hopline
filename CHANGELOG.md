@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.2
+
+- **Documentation (MCP):** documented Hopline's optional local MCP endpoint for AI agents in `README.md` (tool list, security boundaries, `Needs review` safeguard, generic client configuration, token revocation, and a screenshot of the MCP settings panel).
+- **Releases & CI:** attached only the Windows installer (`*-setup.exe`) to GitHub Releases instead of the raw `hopline.exe`, and made headless Chromium startup in browser tests more resilient with a longer timeout, stderr diagnostics, and one clean retry.
+
 ## 1.0.1
 
 - **MCP server (Windows):** gracefully half-close and drain unread request bodies on early HTTP rejections (400/401/403/404/405/415/501) so clients receive the complete HTTP response instead of a TCP connection reset (`WSAECONNRESET`).
