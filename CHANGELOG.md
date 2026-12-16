@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.3
+
+- **Tunnels & prompts:** tracked tunnel startup completion explicitly (`starting`) and ensured failed forwards always surface a non-empty error reason; settled `#ssh-prompt` cleanly on `close` so programmatic dialog closure cannot wedge subsequent SSH prompts.
+- **CI & e2e reliability:** waited for all tunnel forwards to finish settling and allocated fresh distinct ports on demand, guarded Quick Open selection and terminal startup against hover drift and silent errors, stopped leaked tunnels on step failure, and captured failure screenshots and diagnostics automatically.
+
 ## 1.0.2
 
 - **Documentation (MCP):** documented Hopline's optional local MCP endpoint for AI agents in `README.md` (tool list, security boundaries, `Needs review` safeguard, generic client configuration, token revocation, and a screenshot of the MCP settings panel).
