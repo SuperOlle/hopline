@@ -58,12 +58,14 @@ function showConnectionPrompt(session, { title, description, label, secret = fal
   };
   return new Promise((resolve, reject) => {
     let settled = false;
+    const onClose = () => finish(null);
     const finish = value => {
       if (settled) return;
       settled = true;
       session.cancelPrompt = null;
       field.value = key.value = "";
       dialog.removeEventListener("cancel", cancel);
+      dialog.removeEventListener("close", onClose);
       if (dialog.open) dialog.close();
       if (value === null) reject(Error("SSH connection canceled."));
       else resolve(value);
@@ -73,6 +75,7 @@ function showConnectionPrompt(session, { title, description, label, secret = fal
     $("ssh-prompt-use-key").onclick = showKey;
     $("ssh-prompt-cancel").onclick = cancel;
     dialog.addEventListener("cancel", cancel);
+    dialog.addEventListener("close", onClose);
     form.onsubmit = event => {
       event.preventDefault();
       if (useKey && !key.value.trim()) { key.focus(); return; }
@@ -2404,7 +2407,7 @@ function connectionTunnelState(id) {
     if (entry.failed) return { state: "failed", count: 0, active: 0, reason: entry.status || "Tunnel connection failed." };
     return { state: "idle", count: 0, active: 0, reason: entry.status || "" };
   }
-  if (!entry.connection) return { state: "starting", count: 0, active: 0, reason: entry.status || "Connecting…" };
+  if (!entry.connection || entry.starting) return { state: "starting", count: 0, active: 0, reason: entry.status || "Connecting…" };
   let count = 0, active = 0, listening = 0;
   for (const f of entry.forwards) {
     if (f.id) listening++;
@@ -2476,7 +2479,7 @@ async function startTunnels(row, repo = data.repo) {
   }
   const previous = tunnels.get(row.id);
   if (previous && !previous.ended) return;
-  const entry = { row, repo, closed: false, ended: false, cancelPrompt: null, connection: null,
+  const entry = { row, repo, closed: false, ended: false, starting: true, cancelPrompt: null, connection: null,
     forwards: [], status: "Connecting…" };
   tunnels.set(row.id, entry);
   renderTunnels(true, true);
@@ -2496,9 +2499,12 @@ async function startTunnels(row, repo = data.repo) {
       const item = { ...forward, id: null, error: "" };
       entry.forwards.push(item);
       try {
-        item.id = await platform.forwardStart(connected.id, forward.localPort, forward.remoteHost, forward.remotePort);
+        const id = await platform.forwardStart(connected.id, forward.localPort, forward.remoteHost, forward.remotePort);
+        if (!id) throw Error("Could not start this tunnel.");
+        item.id = id;
       } catch (error) {
-        item.error = error.message;
+        const message = typeof error === "string" ? error : (typeof error?.message === "string" ? error.message : String(error || ""));
+        item.error = message.trim() || "Could not start this tunnel.";
       }
       if (entry.closed) return;
     }
@@ -2507,7 +2513,10 @@ async function startTunnels(row, repo = data.repo) {
     if (entry.closed) return;
     entry.ended = true;
     entry.failed = true;
-    entry.status = error.message;
+    const message = typeof error === "string" ? error : (typeof error?.message === "string" ? error.message : String(error || ""));
+    entry.status = message.trim() || "Could not start tunnels.";
+  } finally {
+    entry.starting = false;
   }
   renderTunnels(false, true);
 }
@@ -2671,7 +2680,8 @@ function renderTunnels(open = false, changed = false) {
               (status.active ? " (" + status.active + " open)" : "") + " · " + tunnelBytes(status.bytesIn) + " received · " +
               tunnelBytes(status.bytesOut) + " sent"));
             if (status.lastError) item.append(node("small", "tunnel-error", status.lastError));
-          } else item.append(node("small", "", forward.id ? "Listening." : "Starting…"));
+          } else item.append(node("small", !forward.id && !entry.starting ? "tunnel-error" : "",
+            forward.id ? "Listening." : (entry.starting ? "Starting…" : "Could not start this tunnel.")));
           rows.append(item);
         }
         group.append(rows);

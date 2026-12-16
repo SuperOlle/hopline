@@ -682,46 +682,69 @@
           setValue("connection-forward-" + number + "-remoteHost", remoteHost);
           setValue("connection-forward-" + number + "-remotePort", String(remotePort));
         };
-        edit(connection("Direct"));
-        await until(() => el("editor").open, "the connection editor");
-        // The same local port twice is refused on save, and the field at fault is marked.
-        // The first tunnel leaves the host empty: it saves as localhost, its placeholder.
-        addForward(E2E.tunnelPort, "", E2E.httpPort);
-        addForward(E2E.tunnelPort, "127.0.0.1", E2E.httpPort);
-        check(el("connection-forward-1-remoteHost").placeholder === "localhost", "The host placeholder is not its default.");
-        check(!/^\d+$/.test(el("connection-forward-1-localPort").placeholder), "The local port placeholder looks like a value.");
-        el("profile-form").requestSubmit();
-        await until(() => /Use each local port once/.test(el("editor-status").textContent), "the duplicate-port error");
-        const duplicate = el("connection-forward-2-localPort");
-        check(duplicate.getAttribute("aria-invalid") === "true" && duplicate.classList.contains("invalid"), "The duplicate port is not marked.");
-        check(document.activeElement === duplicate, "The duplicate port does not have the focus.");
-        check(!el("connection-forward-1-localPort").hasAttribute("aria-invalid"), "The first port is marked.");
-        // The second tunnel points at a port another program already holds.
-        setValue("connection-forward-2-localPort", String(E2E.busyPort));
-        el("profile-form").requestSubmit();
-        await until(() => !el("editor").open, "the tunnels to save");
-        const saved = connection("Direct").forwards;
-        check(JSON.stringify(saved) === JSON.stringify([
-          { localPort: E2E.tunnelPort, remoteHost: "localhost", remotePort: E2E.httpPort },
-          { localPort: E2E.busyPort, remoteHost: "127.0.0.1", remotePort: E2E.httpPort }]), "Saved tunnels: " + JSON.stringify(saved));
+        const requestedPort = await hostStep("free-port-tunnel").catch(() => ({}));
+        let tunnelPort = requestedPort?.port || E2E.tunnelPort;
+        const configureForwards = async port => {
+          edit(connection("Direct"));
+          await until(() => el("editor").open, "the connection editor");
+          while (el("connection-forward-list").querySelector('[aria-label="Remove tunnel 1"]')) {
+            el("connection-forward-list").querySelector('[aria-label="Remove tunnel 1"]').click();
+          }
+          // The same local port twice is refused on save, and the field at fault is marked.
+          // The first tunnel leaves the host empty: it saves as localhost, its placeholder.
+          addForward(port, "", E2E.httpPort);
+          addForward(port, "127.0.0.1", E2E.httpPort);
+          check(el("connection-forward-1-remoteHost").placeholder === "localhost", "The host placeholder is not its default.");
+          check(!/^\d+$/.test(el("connection-forward-1-localPort").placeholder), "The local port placeholder looks like a value.");
+          el("profile-form").requestSubmit();
+          await until(() => /Use each local port once/.test(el("editor-status").textContent), "the duplicate-port error");
+          const duplicate = el("connection-forward-2-localPort");
+          check(duplicate.getAttribute("aria-invalid") === "true" && duplicate.classList.contains("invalid"), "The duplicate port is not marked.");
+          check(document.activeElement === duplicate, "The duplicate port does not have the focus.");
+          check(!el("connection-forward-1-localPort").hasAttribute("aria-invalid"), "The first port is marked.");
+          // The second tunnel points at a port another program already holds.
+          setValue("connection-forward-2-localPort", String(E2E.busyPort));
+          el("profile-form").requestSubmit();
+          await until(() => !el("editor").open, "the tunnels to save");
+          const saved = connection("Direct").forwards;
+          check(JSON.stringify(saved) === JSON.stringify([
+            { localPort: port, remoteHost: "localhost", remotePort: E2E.httpPort },
+            { localPort: E2E.busyPort, remoteHost: "127.0.0.1", remotePort: E2E.httpPort }]), "Saved tunnels: " + JSON.stringify(saved));
+        };
+        const startAndWaitForwards = async () => {
+          const rowTunnel = await until(() => document.querySelector('[data-tunnel-connection="' + connection("Direct").id + '"]'), "the Direct row tunnel button");
+          check(rowTunnel.dataset.tunnelState === "idle", "Row tunnel initial state: " + rowTunnel.dataset.tunnelState);
+          rowTunnel.click();
+          await until(() => el("tunnels-dialog").open, "the Tunnels list");
+          return until(() => {
+            const value = tunnels.get(connection("Direct").id);
+            if (value?.ended) throw Error(value.status || "Tunnels ended unexpectedly.");
+            if (!value || value.starting) return false;
+            return value.forwards.length === 2 && value.forwards.every(f => f.id || f.error) && value;
+          }, "the tunnels to finish starting", 45000);
+        };
 
+        await configureForwards(tunnelPort);
         // Start tunnels directly from the row Tunnel button and verify live state.
-        const rowTunnel = await until(() => document.querySelector('[data-tunnel-connection="' + connection("Direct").id + '"]'), "the Direct row tunnel button");
-        check(rowTunnel.dataset.tunnelState === "idle", "Row tunnel initial state: " + rowTunnel.dataset.tunnelState);
-        rowTunnel.click();
-        await until(() => el("tunnels-dialog").open, "the Tunnels list");
-        const entry = await until(() => {
-          const value = tunnels.get(connection("Direct").id);
-          if (value?.ended) throw Error(value.status);
-          return value?.forwards.length === 2 && value;
-        }, "the tunnels to start", 45000);
+        // If another process grabbed the ephemeral tunnelPort between free_port() and bind, retry once with a fresh port.
+        let entry = await startAndWaitForwards();
+        if (!entry.forwards[0].id && /already in use/i.test(entry.forwards[0].error || "")) {
+          await stopTunnels(connection("Direct").id, true);
+          el("tunnels-close").click();
+          const retryPort = await hostStep("free-port-tunnel-retry").catch(() => ({}));
+          if (retryPort?.port) {
+            tunnelPort = retryPort.port;
+            await configureForwards(tunnelPort);
+            entry = await startAndWaitForwards();
+          }
+        }
         check(entry.forwards[0].id && !entry.forwards[0].error, "Tunnel 1: " + JSON.stringify(entry.forwards[0]));
         check(/^Port \d+ on this device is already in use\./.test(entry.forwards[1].error), "Tunnel 2: " + JSON.stringify(entry.forwards[1]));
-        check(el("tunnels-list").textContent.includes("already in use"), "The port-in-use error is not shown.");
+        await until(() => el("tunnels-list").textContent.includes("already in use"), "the port-in-use error in Tunnels list", 5000);
         check(el("tunnels-label").textContent === "Tunnels (1)", "Topbar: " + el("tunnels-label").textContent);
 
         // The test fetches a page through the tunnel; the list then counts its bytes.
-        const fetched = await hostStep("tunnel", { port: E2E.tunnelPort });
+        const fetched = await hostStep("tunnel", { port: tunnelPort });
         await until(() => /127\.0\.0\.1:\d+ → localhost:\d+/.test(el("tunnels-list").textContent) &&
           tunnelStatus.some(row => row.id === entry.forwards[0].id && row.bytesIn > 0 && row.bytesOut > 0), "the byte counters", 10000);
         const listed = el("tunnels-list").textContent;
@@ -738,7 +761,7 @@
         await until(async () => !(await platform.forwards()).length, "the forwards to close");
         const idleBtn = document.querySelector('[data-tunnel-connection="' + connection("Direct").id + '"]');
         check(idleBtn?.dataset.tunnelState === "idle", "Row tunnel state after stop: " + idleBtn?.dataset.tunnelState);
-        await hostStep("tunnel-closed", { port: E2E.tunnelPort });
+        await hostStep("tunnel-closed", { port: tunnelPort });
 
         edit(connection("Direct"));
         await until(() => el("editor").open, "the connection editor");
@@ -781,10 +804,32 @@
         await until(() => document.querySelector("#quick-open-list .palette-item strong")?.textContent === "Direct", "Direct in Quick Open");
         await paint();
         await hostStep("terminal-screenshot-palette", { name: "desktop-palette-" + engine + ".png" });
+        // Guard against stray pointer hover moving selection off item 0 during screenshot capture.
+        if (typeof setPaletteIndex === "function") setPaletteIndex(0, false);
+        const selectedOption = document.querySelector('#quick-open-list .palette-item[aria-selected="true"]');
+        check(selectedOption?.querySelector("strong")?.textContent === "Direct" &&
+          selectedOption?.querySelector(".palette-item-kind")?.textContent === "Terminal",
+          "Quick Open selected unexpected item before Enter: " + (selectedOption?.textContent?.trim() || "none"));
+        const sessionsBefore = terminalSessions.length;
+        el("quick-open-input").focus();
         el("quick-open-input").dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
-        await until(() => !el("quick-open").open && !el("terminal").hidden && terminalSession?.ready, "terminal opened from Quick Open", 45000);
-        check(terminalSession.label === "Direct" || terminalSession.label.startsWith("Direct ("),
-          "Quick Open opened " + terminalSession.label);
+        await until(() => !el("quick-open").open && !el("terminal").hidden && terminalSessions.length > sessionsBefore,
+          "Quick Open to close and start a terminal session", 10000);
+        const session = terminalSession;
+        let readyOutcome;
+        try {
+          readyOutcome = await until(() => {
+            if (session.ended || session.statusKind === "error") {
+              return { ok: false, error: session.status || "Quick Open SSH session ended before becoming ready." };
+            }
+            return session.ready ? { ok: true } : false;
+          }, "terminal opened from Quick Open to become ready", 45000);
+        } catch (error) {
+          throw terminalFailure(error.message, session, { stage: "quick-open-ready" });
+        }
+        if (!readyOutcome.ok) throw terminalFailure(readyOutcome.error, session, { stage: "quick-open-ready" });
+        check(session.label === "Direct" || session.label.startsWith("Direct ("),
+          "Quick Open opened " + session.label);
         closeTerminals();
         page("connections");
         return { footerBottom: Math.round(footerRect.bottom), viewportH: window.innerHeight };
@@ -1553,9 +1598,31 @@
       } catch (error) {
         clearTimeout(timer);
         sessionStorage.setItem(failedKey, "1");
+        let failureScreenshot = "";
+        if (E2E.flags && (E2E.phase === "main" || E2E.phase === "reopen")) {
+          const shotName = "fail-" + E2E.phase + "-" + currentStep + "-" + engine + ".png";
+          try {
+            await Promise.race([
+              hostStep("failure-screenshot-" + E2E.phase + "-" + currentStep, { name: shotName }),
+              sleep(10000)
+            ]);
+            failureScreenshot = shotName;
+          } catch {}
+        }
+        const activePage = [...document.querySelectorAll("section.page")].find(s => !s.hidden)?.id || "";
+        const selectedPalette = document.querySelector('#quick-open-list .palette-item[aria-selected="true"]')?.textContent?.trim() || "";
         await report({
           step: name, ok: false, ms: Date.now() - started, error: String(error?.message || error),
           ...(error?.detail ? { detail: error.detail } : {}),
+          ...(failureScreenshot ? { failureScreenshot } : {}),
+          activePage,
+          paletteOpen: Boolean(el("quick-open")?.open),
+          paletteSelected: selectedPalette,
+          session: sessionDebug(terminalSession),
+          tunnels: [...tunnels.values()].map(t => ({
+            name: t.row?.name, starting: Boolean(t.starting), ended: Boolean(t.ended),
+            status: t.status || "", forwards: t.forwards
+          })),
           status: el("terminal-status")?.textContent, installStatus: el("install-key-status")?.textContent,
           toast: el("toast")?.textContent,
           sync: el("sync-status")?.textContent, syncState: el("sync-state")?.textContent,
@@ -1567,6 +1634,12 @@
           await exit(1);
           return;
         }
+        try {
+          if (el("ssh-prompt")?.open) el("ssh-prompt-cancel")?.click();
+        } catch {}
+        try {
+          for (const id of [...tunnels.keys()]) await stopTunnels(id, true);
+        } catch {}
         try { closeTerminals(); } catch {}
         for (const dialog of document.querySelectorAll("dialog[open]")) {
           try { dialog.close(); } catch {}

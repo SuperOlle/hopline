@@ -125,16 +125,26 @@ class TauriEndToEndTest(unittest.TestCase):
             busy.bind(("127.0.0.1", 0))
             busy.listen()
             self.addCleanup(busy.close)
+            used_ports = {sshd.port, page.server_address[1], busy.getsockname()[1]}
+
+            def distinct_free_port():
+                for _ in range(50):
+                    port = free_port()
+                    if port not in used_ports:
+                        used_ports.add(port)
+                        return port
+                return free_port()
+
             config = {
                 "user": getpass.getuser(), "sshPort": sshd.port, "fingerprint": sshd.fingerprint, "kex": local_kex(),
                 "userKey": user_key, "passphrase": passphrase, "sudoPassword": sudo_password, "remoteDir": str(sshd.remote),
                 "snippetTitle": "Snippet test", "snippetScript": "echo snippet-$((1+1))", "snippetOutput": "snippet-2",
                 "backupPassphrase": "a long backup passphrase", "masterPassword": "a long master password",
                 "exportPath": str(box.root / "exported.hopline-backup"), "backupPath": str(box.root / "exported.hopline-backup"),
-                "editedText": "edited in Hopline\n", "mcpPort": free_port(), "repository": "e2e/vault",
+                "editedText": "edited in Hopline\n", "mcpPort": distinct_free_port(), "repository": "e2e/vault",
                 "githubToken": "github_pat_e2e_sandbox", "flags": str(box.flags), "home": str(box.home),
                 "deviceFiles": str(box.data / "device-files"),
-                "httpPort": page.server_address[1], "tunnelPort": free_port(), "busyPort": busy.getsockname()[1],
+                "httpPort": page.server_address[1], "tunnelPort": distinct_free_port(), "busyPort": busy.getsockname()[1],
             }
             log = []
             all_failed = []
@@ -150,8 +160,13 @@ class TauriEndToEndTest(unittest.TestCase):
                     if "step" in item:
                         print(f"  [{phase}] {'ok ' if item['ok'] else 'FAIL'} {item['step']}"
                               + ("" if item["ok"] else ": " + item["error"]))
-                        if not item["ok"] and item.get("detail"):
-                            print(f"    detail: {json.dumps(item['detail'], ensure_ascii=False)}")
+                        if not item["ok"]:
+                            diag = {k: item[k] for k in ("detail", "failureScreenshot", "activePage", "paletteOpen",
+                                                         "paletteSelected", "session", "tunnels", "status", "toast",
+                                                         "openDialogs", "openPrompt", "terminalTail")
+                                    if item.get(k) not in (None, "", [], False)}
+                            if diag:
+                                print(f"    diag: {json.dumps(diag, ensure_ascii=False)}")
                 failed = [item for item in found if item.get("ok") is False]
                 done = [item for item in found if item.get("done") == phase]
                 if failed:
@@ -203,6 +218,11 @@ class TauriEndToEndTest(unittest.TestCase):
                     self.assertEqual(status, 200)
                     self.assertNotIn("isError", reply["result"], reply)
                     mcp["added"] = json.loads(reply["result"]["content"][0]["text"])
+                elif name.startswith("free-port"):
+                    port = distinct_free_port()
+                    if "tunnel" in name:
+                        config["tunnelPort"] = port
+                    return {"port": port}
                 elif name == "tunnel":
                     # Two requests, one after the other: each socket gets its own channel.
                     self.assertEqual(item["port"], config["tunnelPort"])
@@ -214,11 +234,14 @@ class TauriEndToEndTest(unittest.TestCase):
                     self.assertTrue(port_closed(item["port"]), "The tunnel port is still open.")
                 elif name in ("mcp-stopped", "mcp-revoked"):
                     self.assertTrue(port_closed(config["mcpPort"]), name)
-                elif name.startswith("terminal-screenshot"):
+                elif name.startswith(("terminal-screenshot", "failure-screenshot")):
                     # The terminal as WebKitGTK draws it, kept next to the build for a person to look at.
                     output = APP / "build/tauri" / item["name"]
                     output.parent.mkdir(parents=True, exist_ok=True)
-                    box.screenshot(output)
+                    try:
+                        box.screenshot(output)
+                    except Exception as err:
+                        print(f"  [screenshot] failed to capture {item['name']}: {err}")
                 return {}
 
             try:
@@ -253,6 +276,13 @@ class TauriEndToEndTest(unittest.TestCase):
                         replacement = Sshd(box.root / "sshd", port=sshd.port, host_key=box.root / "sshd" / "new-host")
                         replacement.start()
                         self.addCleanup(replacement.stop)
+                    elif item["wait"].startswith("failure-screenshot"):
+                        output = APP / "build/tauri" / item["name"]
+                        output.parent.mkdir(parents=True, exist_ok=True)
+                        try:
+                            box.screenshot(output)
+                        except Exception as err:
+                            print(f"  [screenshot] failed to capture {item['name']}: {err}")
                     return {}
 
                 if key_id:
